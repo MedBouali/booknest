@@ -1,37 +1,67 @@
 @import "tailwindcss";
 
+/* ========================================
+   BookNest - Design Tokens
+======================================== */
+
 :root {
+  /* Backgrounds */
   --background: #faf9f6;
   --surface: #ffffff;
+
+  /* Text */
   --foreground: #25232b;
   --muted: #85818d;
+
+  /* Brand */
   --primary: #6554d9;
   --primary-dark: #4939b5;
   --secondary: #e9b872;
+
+  /* Borders */
   --border: #eae7e2;
+
+  /* Status */
   --success: #66856b;
   --danger: #d9534f;
 }
 
+/* ========================================
+   Tailwind Theme Configuration
+======================================== */
+
 @theme inline {
+  /* Colors */
   --color-background: var(--background);
   --color-surface: var(--surface);
+
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+
   --color-primary: var(--primary);
   --color-primary-dark: var(--primary-dark);
   --color-secondary: var(--secondary);
+
   --color-border: var(--border);
+
   --color-success: var(--success);
   --color-danger: var(--danger);
 
+  /* Typography */
+  --font-sans: var(--font-geist-sans);
+
+  /* Border Radius */
   --radius-card: 1.25rem;
   --radius-button: 9999px;
   --radius-input: 0.875rem;
 }
 
+/* ========================================
+   Global Styles
+======================================== */
+
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
