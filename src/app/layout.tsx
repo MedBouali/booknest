@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -13,14 +14,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BookNest",
-  description: "Discover your next favorite book.",
+  title: {
+    default: "BookNest — Find Your Next Favorite Book",
+    template: "%s | BookNest",
+  },
+  description:
+    "Discover books, explore great deals, and give pre-loved books a new home with BookNest.",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: ReactNode;
 }>) {
   return (
     <html lang="en">

@@ -1,21 +1,23 @@
+import type { ReactNode } from "react";
+
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNavigation } from "@/components/layout/MobileNavigation";
 
-export default function StoreLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+interface StoreLayoutProps {
+  children: ReactNode;
+}
+
+export default function StoreLayout({ children }: StoreLayoutProps) {
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
       <Header />
 
-      <main className="min-h-screen pb-20 md:pb-0">{children}</main>
+      <main className="min-w-0 flex-1 pb-20 md:pb-0">{children}</main>
 
       <Footer />
 
       <MobileNavigation />
-    </>
+    </div>
   );
 }
