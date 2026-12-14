@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "./(dev)/design-system/page.tsx";
 
 /* ========================================
    BookNest - Design Tokens
@@ -52,8 +53,8 @@
 
   /* Border Radius */
   --radius-card: 1.25rem;
-  --radius-button: 9999px;
-  --radius-input: 0.875rem;
+  --radius-button: 10px;
+  --radius-input: 10px;
 }
 
 /* ========================================
