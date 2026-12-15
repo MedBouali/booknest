@@ -1,3 +1,4 @@
+import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { SiInstagram, SiFacebook, SiX } from "@icons-pack/react-simple-icons";
@@ -29,8 +30,14 @@ const footerGroups = [
   },
 ];
 
-export function Footer() {
-  const currentYear = new Date().getFullYear();
+async function getCurrentYear() {
+  "use cache";
+  cacheLife("max");
+  return new Date().getFullYear();
+}
+
+export async function Footer() {
+  const currentYear = await getCurrentYear();
 
   return (
     <footer className="border-t border-border bg-surface">
