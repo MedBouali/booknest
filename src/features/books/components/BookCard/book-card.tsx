@@ -11,7 +11,7 @@ interface BookCardProps {
 export function BookCard({ book }: BookCardProps) {
   return (
     <article className="group min-w-0">
-      <div className="relative transition-transform duration-500 group-hover:-translate-y-1">
+      <div className="relative transition-transform duration-500">
         <Link
           href={`/books/${encodeURIComponent(book.id)}`}
           aria-label={`View ${book.title}`}
