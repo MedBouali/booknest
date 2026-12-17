@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isOptionalString(value, maxLength) {
+      return value == null
+        || (value is string && value.size() <= maxLength);
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoURL', 'role', 'phoneNumber',
+          'address', 'bio', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'role', 'phoneNumber',
+          'address', 'bio', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 320
+        && isOptionalString(data.displayName, 100)
+        && isOptionalString(data.photoURL, 2048)
+        && data.role == 'user'
+        && isOptionalString(data.phoneNumber, 40)
+        && isOptionalString(data.address, 500)
+        && isOptionalString(data.bio, 2000)
+        && data.isActive == true
+        && data.createdAt is string
+        && data.createdAt.size() <= 64
+        && data.updatedAt is string;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'googleBookId', 'sellerId', 'title', 'authors', 'coverImage', 'price',
+          'currency', 'condition', 'quantity', 'description', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'googleBookId', 'sellerId', 'title', 'authors', 'coverImage', 'price',
+          'currency', 'condition', 'quantity', 'description', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.googleBookId is string
+        && data.googleBookId.size() > 0
+        && data.googleBookId.size() <= 256
+        && data.sellerId is string
+        && data.sellerId.size() > 0
+        && data.sellerId.size() <= 128
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 500
+        && data.authors is list
+        && data.authors.size() <= 20
+        && isOptionalString(data.coverImage, 2048)
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000
+        && data.currency is string
+        && data.currency.matches('^[A-Z]{3}$')
+        && data.condition in ['new', 'like-new', 'good', 'acceptable']
+        && data.quantity is int
+        && data.quantity >= 1
+        && data.quantity <= 9999
+        && data.description is string
+        && data.description.size() <= 5000
+        && data.status in ['active', 'sold', 'inactive']
+        && data.createdAt is string
+        && data.createdAt.size() <= 64
+        && data.updatedAt is string;
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid)
+        && isValidUserProfile(request.resource.data, uid);
+
+      allow update: if isOwner(uid)
+        && resource.data.uid == uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'phoneNumber', 'address', 'bio', 'updatedAt'
+        ])
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 64
+        && isOptionalString(request.resource.data.displayName, 100)
+        && isOptionalString(request.resource.data.photoURL, 2048)
+        && isOptionalString(request.resource.data.phoneNumber, 40)
+        && isOptionalString(request.resource.data.address, 500)
+        && isOptionalString(request.resource.data.bio, 2000);
+
+      allow delete: if false;
+    }
+
+    match /listings/{listingId} {
+      allow read: if resource.data.status == 'active'
+        || (request.auth != null && resource.data.sellerId == request.auth.uid);
+
+      allow create: if request.auth != null
+        && request.resource.data.sellerId == request.auth.uid
+        && isValidListing(request.resource.data);
+
+      allow update: if request.auth != null
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.googleBookId == resource.data.googleBookId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidListing(request.resource.data);
+
+      allow delete: if request.auth != null
+        && resource.data.sellerId == request.auth.uid;
+    }
+  }
+}
