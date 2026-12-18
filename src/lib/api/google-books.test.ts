@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getPopularBooks, searchGoogleBooks } from "./google-books";
+import {
+  getPopularBooks,
+  searchGoogleBooks,
+  searchGoogleBooksPage,
+} from "./google-books";
 
 describe("getPopularBooks", () => {
   const fetchMock = vi.fn();
@@ -196,5 +200,62 @@ describe("searchGoogleBooks", () => {
     await expect(searchGoogleBooks("Dune")).rejects.toThrow(
       "Failed to fetch search books from Google Books.",
     );
+  });
+
+  it("caps the result count at the last page that contains books", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          totalItems: 580,
+          items: [{ id: "first-page-book", volumeInfo: { title: "First" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ totalItems: 600, items: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          totalItems: 600,
+          items: [{ id: "page-15-book", volumeInfo: { title: "Page 15" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          totalItems: 600,
+          items: [{ id: "page-22-book", volumeInfo: { title: "Page 22" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ totalItems: 600, items: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          totalItems: 600,
+          items: [
+            { id: "page-23-book", volumeInfo: { title: "Last accessible" } },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ totalItems: 600, items: [] }),
+      });
+
+    const result = await searchGoogleBooksPage("game of thrones", 29, 20);
+
+    expect(result.totalItems).toBe(441);
+    expect(result.currentPage).toBe(23);
+    expect(result.books[0]?.title).toBe("Last accessible");
+    expect(
+      fetchMock.mock.calls.map(([url]) =>
+        new URL(url).searchParams.get("startIndex"),
+      ),
+    ).toEqual(["0", "560", "280", "420", "480", "440", "460"]);
   });
 });

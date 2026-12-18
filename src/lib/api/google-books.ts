@@ -97,6 +97,10 @@ export interface GoogleBooksSearchResult {
   totalItems: number;
 }
 
+export interface GoogleBooksPageResult extends GoogleBooksSearchResult {
+  currentPage: number;
+}
+
 export async function searchGoogleBooks(
   query: string,
   startIndex = 0,
@@ -119,5 +123,83 @@ export async function searchGoogleBooks(
   return {
     books: normalizeBooks(data).slice(0, resultLimit),
     totalItems: data.totalItems ?? 0,
+  };
+}
+
+export async function searchGoogleBooksPage(
+  query: string,
+  requestedPage: number,
+  pageSize: number,
+): Promise<GoogleBooksPageResult> {
+  const firstPage = await searchGoogleBooks(query, 0, pageSize);
+  const reportedPageCount = Math.max(
+    1,
+    Math.ceil(firstPage.totalItems / pageSize),
+  );
+
+  if (!firstPage.books.length) {
+    return { ...firstPage, totalItems: 0, currentPage: 1 };
+  }
+
+  let lastAvailablePage = reportedPageCount;
+  let lastAvailableResult = firstPage;
+
+  if (reportedPageCount > 1) {
+    const reportedLastPage = await searchGoogleBooks(
+      query,
+      (reportedPageCount - 1) * pageSize,
+      pageSize,
+    );
+
+    if (reportedLastPage.books.length) {
+      lastAvailableResult = reportedLastPage;
+    } else {
+      let firstAvailablePage = 1;
+      let firstUnavailablePage = reportedPageCount;
+
+      while (firstUnavailablePage - firstAvailablePage > 1) {
+        const page = Math.floor(
+          (firstAvailablePage + firstUnavailablePage) / 2,
+        );
+        const result = await searchGoogleBooks(
+          query,
+          (page - 1) * pageSize,
+          pageSize,
+        );
+
+        if (result.books.length) {
+          firstAvailablePage = page;
+          lastAvailableResult = result;
+        } else {
+          firstUnavailablePage = page;
+        }
+      }
+
+      lastAvailablePage = firstAvailablePage;
+    }
+  }
+
+  const currentPage = Math.min(
+    Math.max(requestedPage, 1),
+    lastAvailablePage,
+  );
+  const result =
+    currentPage === 1
+      ? firstPage
+      : currentPage === lastAvailablePage
+        ? lastAvailableResult
+        : await searchGoogleBooks(query, (currentPage - 1) * pageSize, pageSize);
+  const totalItems =
+    lastAvailablePage === reportedPageCount
+      ? firstPage.totalItems
+      : Math.min(
+          firstPage.totalItems,
+          (lastAvailablePage - 1) * pageSize + lastAvailableResult.books.length,
+        );
+
+  return {
+    ...result,
+    totalItems,
+    currentPage,
   };
 }
