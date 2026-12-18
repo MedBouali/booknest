@@ -8,6 +8,7 @@ export interface FeaturedGoogleBook {
 }
 
 interface GoogleBooksResponse {
+  totalItems?: number;
   items?: Array<{
     id: string;
     volumeInfo: {
@@ -41,8 +42,8 @@ function normalizeBooks(data: GoogleBooksResponse): FeaturedGoogleBook[] {
 
 async function fetchBooks(
   params: URLSearchParams,
-  category: "featured" | "popular",
-): Promise<FeaturedGoogleBook[]> {
+  category: "featured" | "popular" | "search",
+): Promise<GoogleBooksResponse> {
   const apiKey = process.env.GOOGLE_BOOKS_API_KEY;
 
   if (!apiKey) {
@@ -51,11 +52,13 @@ async function fetchBooks(
 
   params.set("key", apiKey);
 
+  const requestOptions: RequestInit & { next: { revalidate: number } } = {
+    next: { revalidate: 3600 },
+  };
+
   const response = await fetch(
     `https://www.googleapis.com/books/v1/volumes?${params}`,
-    {
-      next: { revalidate: 3600 },
-    },
+    requestOptions,
   );
 
   if (!response.ok) {
@@ -64,7 +67,7 @@ async function fetchBooks(
 
   const data: GoogleBooksResponse = await response.json();
 
-  return normalizeBooks(data);
+  return data;
 }
 
 export async function getFeaturedBooks(): Promise<FeaturedGoogleBook[]> {
@@ -75,7 +78,7 @@ export async function getFeaturedBooks(): Promise<FeaturedGoogleBook[]> {
     printType: "books",
   });
 
-  return fetchBooks(params, "featured");
+  return normalizeBooks(await fetchBooks(params, "featured"));
 }
 
 export async function getPopularBooks(): Promise<FeaturedGoogleBook[]> {
@@ -86,5 +89,35 @@ export async function getPopularBooks(): Promise<FeaturedGoogleBook[]> {
     printType: "books",
   });
 
-  return fetchBooks(params, "popular");
+  return normalizeBooks(await fetchBooks(params, "popular"));
+}
+
+export interface GoogleBooksSearchResult {
+  books: FeaturedGoogleBook[];
+  totalItems: number;
+}
+
+export async function searchGoogleBooks(
+  query: string,
+  startIndex = 0,
+  maxResults = 20,
+): Promise<GoogleBooksSearchResult> {
+  if (!query.trim()) {
+    return { books: [], totalItems: 0 };
+  }
+
+  const resultLimit = Math.min(maxResults, 20);
+  const params = new URLSearchParams({
+    q: query,
+    startIndex: String(startIndex),
+    maxResults: String(resultLimit),
+    printType: "books",
+  });
+
+  const data = await fetchBooks(params, "search");
+
+  return {
+    books: normalizeBooks(data).slice(0, resultLimit),
+    totalItems: data.totalItems ?? 0,
+  };
 }

@@ -21,4 +21,20 @@ describe("ExploreResults", () => {
 
     expect(screen.queryByText("Ready to discover?")).not.toBeInTheDocument();
   });
+
+  it("displays Google Books results", () => {
+    const books = [
+      {
+        id: "book-123",
+        title: "Atomic Habits",
+        authors: ["James Clear"],
+      },
+    ];
+
+    render(
+      <ExploreResults books={books} query="Atomic Habits" totalItems={1} />,
+    );
+
+    expect(screen.getByText("Showing 1 of 1 results")).toBeInTheDocument();
+  });
 });

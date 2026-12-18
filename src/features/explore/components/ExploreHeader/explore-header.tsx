@@ -2,16 +2,11 @@ import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-interface SearchBarProps {
-  placeholder?: string;
-  className?: string;
-  defaultValue?: string;
+interface ExploreHeaderProps {
+  initialQuery?: string;
 }
 
-export function ExploreHeader({
-  placeholder = "Search by title, author or ISBN...",
-  defaultValue = "",
-}: SearchBarProps) {
+export function ExploreHeader({ initialQuery = "" }: ExploreHeaderProps) {
   return (
     <section className="space-y-6">
       <div>
@@ -36,8 +31,8 @@ export function ExploreHeader({
           <Input
             type="search"
             name="q"
-            defaultValue={defaultValue}
-            placeholder={placeholder}
+            defaultValue={initialQuery}
+            placeholder="Search by title, author or ISBN..."
             aria-label="Search books"
             className="h-10 min-w-0 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
           />

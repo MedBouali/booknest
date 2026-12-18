@@ -1,13 +1,22 @@
 import { SearchX } from "lucide-react";
 
+import type { FeaturedGoogleBook } from "@/lib/api/google-books";
+import { BookCard } from "@/features/books/components/BookCard";
+
 interface ExploreResultsProps {
+  books?: FeaturedGoogleBook[];
   isLoading?: boolean;
   hasResults?: boolean;
+  query?: string;
+  totalItems?: number;
 }
 
 export function ExploreResults({
+  books = [],
   isLoading = false,
   hasResults = false,
+  query = "",
+  totalItems = 0,
 }: ExploreResultsProps) {
   if (isLoading) {
     return (
@@ -27,21 +36,39 @@ export function ExploreResults({
     );
   }
 
-  if (!hasResults) {
+  if (hasResults && !books.length) {
+    return null;
+  }
+
+  if (!books.length) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 py-16 text-center">
-        <div className="mb-4 rounded-full bg-secondary/20 p-4">
-          <SearchX size={28} className="text-muted" />
-        </div>
+        <SearchX size={28} className="mb-4 text-muted" />
 
-        <h2 className="font-semibold text-foreground">Ready to discover?</h2>
+        <h2 className="font-semibold text-foreground">
+          {query ? "No books found" : "Ready to discover?"}
+        </h2>
 
         <p className="mt-2 max-w-sm text-sm text-muted">
-          Search for a title, author or ISBN to find your next favorite book.
+          {query
+            ? `We couldn't find books matching "${query}". Try another search.`
+            : "Search by title, author or ISBN to discover your next favorite book."}
         </p>
       </div>
     );
   }
 
-  return null;
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-muted">
+        Showing {books.length} of {totalItems} results
+      </p>
+
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {books.map((book) => (
+          <BookCard key={book.id} book={book} />
+        ))}
+      </div>
+    </div>
+  );
 }

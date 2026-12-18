@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getPopularBooks } from "./google-books";
+import { getPopularBooks, searchGoogleBooks } from "./google-books";
 
 describe("getPopularBooks", () => {
   const fetchMock = vi.fn();
@@ -47,5 +47,154 @@ describe("getPopularBooks", () => {
     expect(parsedUrl.searchParams.get("printType")).toBe("books");
     expect(parsedUrl.searchParams.get("key")).toBe("test-api-key");
     expect(options).toEqual({ next: { revalidate: 3600 } });
+  });
+});
+
+describe("searchGoogleBooks", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubEnv("GOOGLE_BOOKS_API_KEY", "test-api-key");
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  it("uses the query and pagination, caps results at 20, and normalizes books", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        totalItems: 42,
+        items: [
+          {
+            id: "book-1",
+            volumeInfo: {
+              title: "Dune",
+              authors: ["Frank Herbert"],
+              imageLinks: { thumbnail: "http://example.com/dune.jpg" },
+            },
+          },
+        ],
+      }),
+    });
+
+    await expect(searchGoogleBooks("intitle:Dune", 20, 50)).resolves.toEqual({
+      totalItems: 42,
+      books: [
+        {
+          id: "book-1",
+          title: "Dune",
+          authors: ["Frank Herbert"],
+          description: undefined,
+          publishedDate: undefined,
+          thumbnail: "https://example.com/dune.jpg",
+        },
+      ],
+    });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    const parsedUrl = new URL(url);
+    expect(parsedUrl.searchParams.get("q")).toBe("intitle:Dune");
+    expect(parsedUrl.searchParams.get("startIndex")).toBe("20");
+    expect(parsedUrl.searchParams.get("maxResults")).toBe("20");
+    expect(parsedUrl.searchParams.get("printType")).toBe("books");
+    expect(parsedUrl.searchParams.get("key")).toBe("test-api-key");
+    expect(options).toEqual({ next: { revalidate: 3600 } });
+  });
+
+  it.each([
+    { type: "title", query: "intitle:Dune", title: "Dune" },
+    {
+      type: "author",
+      query: "inauthor:Frank Herbert",
+      title: "Dune",
+    },
+    {
+      type: "ISBN",
+      query: "isbn:9780441172719",
+      title: "Dune",
+    },
+  ])("returns matching books for a $type search", async ({ query, title }) => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        totalItems: 1,
+        items: [{ id: "book-1", volumeInfo: { title } }],
+      }),
+    });
+
+    const result = await searchGoogleBooks(query);
+
+    expect(result.totalItems).toBe(1);
+    expect(result.books).toHaveLength(1);
+    expect(result.books[0].title).toBe(title);
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("q")).toBe(
+      query,
+    );
+  });
+
+  it("returns an empty result without fetching for an empty query", async () => {
+    await expect(searchGoogleBooks("  ")).resolves.toEqual({
+      books: [],
+      totalItems: 0,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns no books when the response has no items", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ totalItems: 7 }),
+    });
+
+    await expect(searchGoogleBooks("Dune")).resolves.toEqual({
+      books: [],
+      totalItems: 7,
+    });
+  });
+
+  it("sends the requested startIndex", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ totalItems: 0 }),
+    });
+
+    await searchGoogleBooks("Dune", 15);
+
+    expect(
+      new URL(fetchMock.mock.calls[0][0]).searchParams.get("startIndex"),
+    ).toBe("15");
+  });
+
+  it("returns no more than the requested maxResults", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        totalItems: 3,
+        items: ["Dune", "Dune Messiah", "Children of Dune"].map(
+          (title, index) => ({
+            id: `book-${index + 1}`,
+            volumeInfo: { title },
+          }),
+        ),
+      }),
+    });
+
+    const result = await searchGoogleBooks("Dune", 0, 2);
+
+    expect(result.books.map((book) => book.title)).toEqual([
+      "Dune",
+      "Dune Messiah",
+    ]);
+    expect(
+      new URL(fetchMock.mock.calls[0][0]).searchParams.get("maxResults"),
+    ).toBe("2");
+  });
+
+  it("throws when the Google Books API returns an error", async () => {
+    fetchMock.mockResolvedValue({ ok: false });
+
+    await expect(searchGoogleBooks("Dune")).rejects.toThrow(
+      "Failed to fetch search books from Google Books.",
+    );
   });
 });

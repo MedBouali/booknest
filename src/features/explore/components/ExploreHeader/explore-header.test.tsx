@@ -17,6 +17,13 @@ describe("ExploreHeader", () => {
     ).toBeInTheDocument();
   });
 
+  it("uses the initial query as the search input value", () => {
+    render(<ExploreHeader initialQuery="Dune" />);
+    expect(screen.getByRole("searchbox", { name: "Search books" })).toHaveValue(
+      "Dune",
+    );
+  });
+
   it("submits searches to the explore page", () => {
     render(<ExploreHeader />);
     expect(

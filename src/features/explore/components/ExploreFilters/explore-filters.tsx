@@ -20,7 +20,7 @@ const categories = [
 
 export function ExploreFilters() {
   return (
-    <aside className="space-y-5 rounded-2xl border border-border bg-white p-5">
+    <aside className="space-y-5 p-1">
       <div className="flex items-center gap-2">
         <SlidersHorizontal size={18} />
         <h2 className="font-semibold">Filters</h2>
