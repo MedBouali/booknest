@@ -4,8 +4,11 @@ import {
   getFirebaseUidFromIdToken,
   getFirestoreDocumentData,
   encodeFields,
+  encodeValue,
   type FirestoreDocument,
+  type FirestoreValue,
 } from "@/lib/api/firebase/firestore";
+import type { ExploreFilters } from "@/features/explore/types/explore-filters";
 import type {
   CreateListingInput,
   Listing,
@@ -16,6 +19,14 @@ import type {
 
 interface FirestoreQueryResult {
   document?: FirestoreDocument;
+}
+
+interface FirestoreFieldFilter {
+  fieldFilter: {
+    field: { fieldPath: string };
+    op: "EQUAL" | "GREATER_THAN_OR_EQUAL" | "LESS_THAN_OR_EQUAL";
+    value: FirestoreValue;
+  };
 }
 
 const CONDITIONS: readonly ListingCondition[] = [
@@ -213,6 +224,97 @@ export async function getRecentListings(
               direction: "DESCENDING",
             },
           ],
+          limit: safeLimit,
+        },
+      }),
+    },
+  );
+
+  return (results ?? [])
+    .filter(
+      (
+        result,
+      ): result is FirestoreQueryResult & { document: FirestoreDocument } =>
+        Boolean(result.document),
+    )
+    .map((result) => mapListing(result.document));
+}
+
+export async function getFilteredListings(
+  filters: ExploreFilters,
+  limit = 20,
+): Promise<Listing[]> {
+  const safeLimit = Number.isFinite(limit)
+    ? Math.min(Math.max(Math.trunc(limit), 1), 20)
+    : 20;
+  const fieldFilters: FirestoreFieldFilter[] = [
+    {
+      fieldFilter: {
+        field: { fieldPath: "status" },
+        op: "EQUAL",
+        value: encodeValue("active"),
+      },
+    },
+  ];
+
+  if (filters.category) {
+    fieldFilters.push({
+      fieldFilter: {
+        field: { fieldPath: "category" },
+        op: "EQUAL",
+        value: encodeValue(filters.category),
+      },
+    });
+  }
+
+  if (filters.condition) {
+    fieldFilters.push({
+      fieldFilter: {
+        field: { fieldPath: "condition" },
+        op: "EQUAL",
+        value: encodeValue(filters.condition),
+      },
+    });
+  }
+
+  if (filters.minPrice !== undefined) {
+    fieldFilters.push({
+      fieldFilter: {
+        field: { fieldPath: "price" },
+        op: "GREATER_THAN_OR_EQUAL",
+        value: encodeValue(filters.minPrice),
+      },
+    });
+  }
+
+  if (filters.maxPrice !== undefined) {
+    fieldFilters.push({
+      fieldFilter: {
+        field: { fieldPath: "price" },
+        op: "LESS_THAN_OR_EQUAL",
+        value: encodeValue(filters.maxPrice),
+      },
+    });
+  }
+
+  const where =
+    fieldFilters.length === 1
+      ? fieldFilters[0]
+      : {
+          compositeFilter: {
+            op: "AND",
+            filters: fieldFilters,
+          },
+        };
+  const results = await firestoreRequest<FirestoreQueryResult[]>(
+    ":runQuery",
+    undefined,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "listings" }],
+          where,
           limit: safeLimit,
         },
       }),

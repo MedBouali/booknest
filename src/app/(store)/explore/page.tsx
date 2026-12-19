@@ -2,15 +2,17 @@ import { Suspense } from "react";
 import { ExploreHeader } from "@/features/explore/components/ExploreHeader";
 import { ExploreTabs } from "@/features/explore/components/ExploreTabs";
 import { ExploreFilters } from "@/features/explore/components/ExploreFilters";
+import { MarketplaceFilters } from "@/features/explore/components/MarketplaceFilters";
 import { ExploreResults } from "@/features/explore/components/ExploreResults";
 import { ExplorePagination } from "@/features/explore/components/ExplorePagination";
+import { parseExploreFilters } from "@/features/explore/utils/parse-explore-filters";
 import { Card } from "@/components/ui/card";
 import { redirect } from "next/navigation";
 import type { FeaturedGoogleBook } from "@/lib/api/google-books";
 import { searchGoogleBooksPage } from "@/lib/api/google-books";
 
 import { MarketplaceListings } from "@/features/explore/components/MarketplaceListings";
-import { getRecentListings } from "@/features/listings/services/listing-service";
+import { getFilteredListings } from "@/features/listings/services/listing-service";
 import type { Listing } from "@/types/listing";
 
 interface ExplorePageProps {
@@ -18,8 +20,15 @@ interface ExplorePageProps {
     q?: string;
     page?: string;
     tab?: string;
+    category?: string;
+    condition?: string;
+    minPrice?: string;
+    maxPrice?: string;
+    availableOnly?: string;
   }>;
 }
+
+type ExploreSearchParams = Awaited<ExplorePageProps["searchParams"]>;
 
 interface ExploreContentProps {
   query: Promise<string>;
@@ -28,6 +37,11 @@ interface ExploreContentProps {
 interface ExploreSearchResultsProps extends ExploreContentProps {
   page: Promise<number>;
   tab: Promise<string | undefined>;
+  searchParams: ExplorePageProps["searchParams"];
+}
+
+interface ExploreFilterSidebarProps {
+  searchParams: ExplorePageProps["searchParams"];
 }
 
 const PAGE_SIZE = 20;
@@ -53,14 +67,40 @@ export default function ExplorePage({ searchParams }: ExplorePageProps) {
         </Suspense>
 
         <div className="grid items-start gap-8 lg:grid-cols-[240px_1fr]">
-          <ExploreFilters />
+          <Suspense fallback={<ExploreFilters />}>
+            <ExploreFilterSidebar searchParams={searchParams} />
+          </Suspense>
 
           <Suspense fallback={<ExploreResultsFallback />}>
-            <ExploreSearchResults query={query} page={page} tab={tab} />
+            <ExploreSearchResults
+              query={query}
+              page={page}
+              tab={tab}
+              searchParams={searchParams}
+            />
           </Suspense>
         </div>
       </div>
     </div>
+  );
+}
+
+async function ExploreFilterSidebar({
+  searchParams,
+}: ExploreFilterSidebarProps) {
+  const params: ExploreSearchParams = await searchParams;
+  const filters = parseExploreFilters(params);
+
+  return params.tab === "listings" ? (
+    <MarketplaceFilters
+      category={filters.category}
+      condition={filters.condition}
+      minPrice={params.minPrice}
+      maxPrice={params.maxPrice}
+      availableOnly={filters.availableOnly}
+    />
+  ) : (
+    <ExploreFilters />
   );
 }
 
@@ -72,12 +112,15 @@ async function ExploreSearchResults({
   query,
   page,
   tab,
+  searchParams,
 }: ExploreSearchResultsProps) {
-  const [searchQuery, requestedPage, requestedTab] = await Promise.all([
+  const [searchQuery, requestedPage, requestedTab, params] = await Promise.all([
     query,
     page,
     tab,
+    searchParams,
   ]);
+  const filters = parseExploreFilters(params);
   const activeTab =
     requestedTab === "listings"
       ? "listings"
@@ -93,7 +136,7 @@ async function ExploreSearchResults({
 
   if (activeTab === "listings") {
     try {
-      listings = await getRecentListings(undefined, 20);
+      listings = await getFilteredListings(filters, 20);
     } catch (error) {
       console.error("Failed to load marketplace listings:", error);
       listingsError = true;
