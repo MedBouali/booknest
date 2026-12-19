@@ -187,11 +187,11 @@ export async function getListingById(
 
 export async function getRecentListings(
   idToken?: string,
-  limit = 8,
+  limit = 20,
 ): Promise<Listing[]> {
   const safeLimit = Number.isFinite(limit)
     ? Math.min(Math.max(Math.trunc(limit), 1), 20)
-    : 8;
+    : 20;
   const results = await firestoreRequest<FirestoreQueryResult[]>(
     ":runQuery",
     idToken,

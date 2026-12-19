@@ -9,10 +9,15 @@ import { redirect } from "next/navigation";
 import type { FeaturedGoogleBook } from "@/lib/api/google-books";
 import { searchGoogleBooksPage } from "@/lib/api/google-books";
 
+import { MarketplaceListings } from "@/features/explore/components/MarketplaceListings";
+import { getRecentListings } from "@/features/listings/services/listing-service";
+import type { Listing } from "@/types/listing";
+
 interface ExplorePageProps {
   searchParams: Promise<{
     q?: string;
     page?: string;
+    tab?: string;
   }>;
 }
 
@@ -22,6 +27,7 @@ interface ExploreContentProps {
 
 interface ExploreSearchResultsProps extends ExploreContentProps {
   page: Promise<number>;
+  tab: Promise<string | undefined>;
 }
 
 const PAGE_SIZE = 20;
@@ -37,6 +43,7 @@ export default function ExplorePage({ searchParams }: ExplorePageProps) {
       ? requestedPage
       : 1;
   });
+  const tab = searchParams.then((params) => params.tab);
 
   return (
     <div className="min-h-screen bg-[#FAF7F2]">
@@ -49,7 +56,7 @@ export default function ExplorePage({ searchParams }: ExplorePageProps) {
           <ExploreFilters />
 
           <Suspense fallback={<ExploreResultsFallback />}>
-            <ExploreSearchResults query={query} page={page} />
+            <ExploreSearchResults query={query} page={page} tab={tab} />
           </Suspense>
         </div>
       </div>
@@ -64,14 +71,34 @@ async function ExploreSearchHeader({ query }: ExploreContentProps) {
 async function ExploreSearchResults({
   query,
   page,
+  tab,
 }: ExploreSearchResultsProps) {
-  const [searchQuery, requestedPage] = await Promise.all([query, page]);
-  let currentPage = requestedPage;
+  const [searchQuery, requestedPage, requestedTab] = await Promise.all([
+    query,
+    page,
+    tab,
+  ]);
+  const activeTab =
+    requestedTab === "listings"
+      ? "listings"
+      : requestedTab === "discover"
+        ? "discover"
+        : "all";
+  let safePage = requestedPage;
   let books: FeaturedGoogleBook[] = [];
   let totalItems = 0;
   let error = false;
+  let listings: Listing[] = [];
+  let listingsError = false;
 
-  if (searchQuery) {
+  if (activeTab === "listings") {
+    try {
+      listings = await getRecentListings(undefined, 20);
+    } catch (error) {
+      console.error("Failed to load marketplace listings:", error);
+      listingsError = true;
+    }
+  } else if (searchQuery) {
     try {
       const result = await searchGoogleBooksPage(
         searchQuery,
@@ -80,17 +107,17 @@ async function ExploreSearchResults({
       );
       books = result.books;
       totalItems = result.totalItems;
-      currentPage = result.currentPage;
+      safePage = result.currentPage;
     } catch {
       error = true;
     }
   }
 
-  if (searchQuery && currentPage !== requestedPage) {
+  if (activeTab !== "listings" && searchQuery && safePage !== requestedPage) {
     const params = new URLSearchParams({ q: searchQuery });
 
-    if (currentPage > 1) {
-      params.set("page", String(currentPage));
+    if (safePage > 1) {
+      params.set("page", String(safePage));
     }
 
     redirect(`/explore?${params.toString()}`);
@@ -103,10 +130,18 @@ async function ExploreSearchResults({
           {searchQuery ? `Results for "${searchQuery}"` : "Browse books"}
         </h2>
 
-        <ExploreTabs />
+        <ExploreTabs activeTab={activeTab} />
       </div>
 
-      {error ? (
+      {activeTab === "listings" ? (
+        listingsError ? (
+          <p role="alert" className="rounded-xl bg-white p-6 text-sm text-danger">
+            Unable to load marketplace listings. Please try again later.
+          </p>
+        ) : (
+          <MarketplaceListings listings={listings} />
+        )
+      ) : error ? (
         <p role="alert" className="rounded-xl bg-white p-6 text-sm text-danger">
           Unable to search books right now. Please try again later.
         </p>
@@ -117,12 +152,14 @@ async function ExploreSearchResults({
             query={searchQuery}
             totalItems={totalItems}
           />
-          <ExplorePagination
-            currentPage={currentPage}
-            totalItems={totalItems}
-            pageSize={PAGE_SIZE}
-            query={searchQuery}
-          />
+          {books.length > 0 && (
+            <ExplorePagination
+              currentPage={safePage}
+              totalItems={totalItems}
+              pageSize={PAGE_SIZE}
+              query={searchQuery}
+            />
+          )}
         </>
       )}
     </Card>

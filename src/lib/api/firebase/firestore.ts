@@ -183,16 +183,37 @@ export async function firestoreRequest<T>(
   });
 
   if (!response.ok) {
+    let responseBody = "";
     let errorResponse: FirestoreErrorResponse | undefined;
 
-    try {
-      errorResponse = (await response.json()) as FirestoreErrorResponse;
-    } catch {
-      errorResponse = undefined;
+    if (typeof response.text === "function") {
+      responseBody = await response.text();
+
+      try {
+        errorResponse = JSON.parse(responseBody) as FirestoreErrorResponse;
+      } catch {
+        // Preserve the raw response if it isn't JSON.
+      }
+    } else if (typeof response.json === "function") {
+      try {
+        errorResponse =
+          (await response.json()) as FirestoreErrorResponse;
+      } catch {
+        // Preserve the raw response if it isn't JSON.
+      }
     }
 
+    console.error("FIRESTORE RAW ERROR:", {
+      url: buildFirestoreUrl(path),
+      status: response.status,
+      statusText: response.statusText,
+      responseBody,
+    });
+
     throw new FirestoreError(
-      errorResponse?.error?.message ?? "Firestore request failed.",
+      errorResponse?.error?.message ||
+        responseBody ||
+        `Firestore request failed: ${response.statusText}`,
       response.status,
       errorResponse?.error?.status,
     );
