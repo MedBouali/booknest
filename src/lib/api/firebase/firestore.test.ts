@@ -78,9 +78,11 @@ describe("Firestore REST helpers", () => {
       RequestInit,
     ];
     expect(url).toContain("/documents/users/user-1");
+    expect(url).not.toContain("private-id-token");
     expect(new Headers(options.headers).get("Authorization")).toBe(
       "Bearer private-id-token",
     );
+    expect(options.cache).toBe("no-store");
   });
 
   it("returns a structured error for Firestore failures", async () => {

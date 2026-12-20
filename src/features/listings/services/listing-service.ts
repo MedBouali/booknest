@@ -30,6 +30,52 @@ interface FirestoreFieldFilter {
   };
 }
 
+interface StoredListingFields extends Record<string, unknown> {
+  googleBookId: string;
+  sellerId: string;
+  title: string;
+  authors: string[];
+  coverImage: string | null;
+  price: number;
+  currency: string;
+  condition: ListingCondition;
+  quantity: number;
+  description: string;
+  status: ListingStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const CREATE_LISTING_FIELDS = [
+  "googleBookId",
+  "title",
+  "authors",
+  "coverImage",
+  "price",
+  "currency",
+  "condition",
+  "quantity",
+  "description",
+] as const;
+const UPDATE_LISTING_FIELDS = [
+  "title",
+  "authors",
+  "coverImage",
+  "price",
+  "currency",
+  "condition",
+  "quantity",
+  "description",
+  "status",
+] as const;
+const STORED_LISTING_FIELDS = [
+  ...CREATE_LISTING_FIELDS,
+  "sellerId",
+  "status",
+  "createdAt",
+  "updatedAt",
+] as const;
+
 const CONDITIONS: readonly ListingCondition[] = [
   "new",
   "like-new",
@@ -37,6 +83,8 @@ const CONDITIONS: readonly ListingCondition[] = [
   "acceptable",
 ];
 const STATUSES: readonly ListingStatus[] = ["active", "sold", "inactive"];
+const MAX_PRICE = 100_000;
+const MAX_QUANTITY = 9_999;
 const sortOrder = {
   newest: {
     field: "createdAt",
@@ -56,7 +104,10 @@ const sortOrder = {
   },
 } satisfies Record<
   ListingSortOption,
-  { field: string; direction: "ASCENDING" | "DESCENDING" }
+  {
+    field: "createdAt" | "price" | "title";
+    direction: "ASCENDING" | "DESCENDING";
+  }
 >;
 
 function isListingCondition(value: unknown): value is ListingCondition {
@@ -70,7 +121,95 @@ function isListingStatus(value: unknown): value is ListingStatus {
 function isStringArray(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
-    value.every((item: unknown) => typeof item === "string")
+    value.length <= 20 &&
+    value.every(
+      (item: unknown) => typeof item === "string" && item.length <= 500,
+    )
+  );
+}
+
+function isValidPrice(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_PRICE
+  );
+}
+
+function isValidFilterPrice(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isValidQuantity(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_QUANTITY
+  );
+}
+
+function isBoundedString(
+  value: unknown,
+  maxLength: number,
+  allowEmpty = true,
+): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= maxLength &&
+    (allowEmpty || value.length > 0)
+  );
+}
+
+function isValidListingFields(
+  fields: Record<string, unknown>,
+  requiredFields: readonly string[],
+  allowedFields: readonly string[],
+): boolean {
+  const fieldNames = Object.keys(fields);
+
+  if (
+    fieldNames.some((field) => !allowedFields.includes(field)) ||
+    requiredFields.some(
+      (field) => !Object.prototype.hasOwnProperty.call(fields, field),
+    )
+  ) {
+    return false;
+  }
+
+  const has = (field: string) =>
+    Object.prototype.hasOwnProperty.call(fields, field);
+
+  return (
+    (!has("googleBookId") ||
+      isBoundedString(fields.googleBookId, 256, false)) &&
+    (!has("sellerId") || isBoundedString(fields.sellerId, 128, false)) &&
+    (!has("title") || isBoundedString(fields.title, 500, false)) &&
+    (!has("authors") || isStringArray(fields.authors)) &&
+    (!has("coverImage") ||
+      fields.coverImage === null ||
+      isBoundedString(fields.coverImage, 2048)) &&
+    (!has("price") || isValidPrice(fields.price)) &&
+    (!has("currency") ||
+      (typeof fields.currency === "string" &&
+        /^[A-Z]{3}$/.test(fields.currency))) &&
+    (!has("condition") || isListingCondition(fields.condition)) &&
+    (!has("quantity") || isValidQuantity(fields.quantity)) &&
+    (!has("description") || isBoundedString(fields.description, 5000)) &&
+    (!has("status") || isListingStatus(fields.status)) &&
+    (!has("createdAt") || isBoundedString(fields.createdAt, 64, false)) &&
+    (!has("updatedAt") || isBoundedString(fields.updatedAt, 64, false))
+  );
+}
+
+function isStoredListingFields(
+  fields: Record<string, unknown>,
+): fields is StoredListingFields {
+  return isValidListingFields(
+    fields,
+    STORED_LISTING_FIELDS,
+    STORED_LISTING_FIELDS,
   );
 }
 
@@ -87,21 +226,7 @@ function getDocumentId(name: string): string {
 function mapListing(document: FirestoreDocument): Listing {
   const data = getFirestoreDocumentData(document);
 
-  if (
-    typeof data.googleBookId !== "string" ||
-    typeof data.sellerId !== "string" ||
-    typeof data.title !== "string" ||
-    !isStringArray(data.authors) ||
-    (typeof data.coverImage !== "string" && data.coverImage !== null) ||
-    typeof data.price !== "number" ||
-    typeof data.currency !== "string" ||
-    !isListingCondition(data.condition) ||
-    typeof data.quantity !== "number" ||
-    typeof data.description !== "string" ||
-    !isListingStatus(data.status) ||
-    typeof data.createdAt !== "string" ||
-    typeof data.updatedAt !== "string"
-  ) {
+  if (!isStoredListingFields(data)) {
     throw new Error("Firestore returned an invalid listing document.");
   }
 
@@ -173,24 +298,36 @@ export async function createListing(
   idToken: string,
 ): Promise<Listing> {
   const sellerId = getFirebaseUidFromIdToken(idToken);
+  const inputFields: Record<string, unknown> = { ...input };
 
-  const price = Number(input.price);
-
-  if (!Number.isFinite(price) || price < 0) {
-    throw new Error("Listing price must be a valid non-negative number.");
+  if (
+    !isValidListingFields(
+      inputFields,
+      CREATE_LISTING_FIELDS,
+      CREATE_LISTING_FIELDS,
+    )
+  ) {
+    throw new Error("Listing fields are invalid.");
   }
 
   const now = new Date().toISOString();
 
   const fields = encodeFields({
-    ...input,
-    price,
+    googleBookId: input.googleBookId,
+    title: input.title,
+    authors: input.authors,
+    coverImage: input.coverImage,
+    price: input.price,
+    currency: input.currency,
+    condition: input.condition,
+    quantity: input.quantity,
+    description: input.description,
     sellerId,
     status: "active",
   });
 
-  fields.createdAt = { timestampValue: now };
-  fields.updatedAt = { timestampValue: now };
+  fields.createdAt = { stringValue: now };
+  fields.updatedAt = { stringValue: now };
 
   const document = await firestoreRequest<FirestoreDocument>(
     "listings",
@@ -280,7 +417,23 @@ export async function getFilteredListings(
   const safeLimit = Number.isFinite(limit)
     ? Math.min(Math.max(Math.trunc(limit), 1), 20)
     : 20;
+  if (
+    (filters.condition && !isListingCondition(filters.condition)) ||
+    (filters.minPrice !== undefined &&
+      !isValidFilterPrice(filters.minPrice)) ||
+    (filters.maxPrice !== undefined &&
+      !isValidFilterPrice(filters.maxPrice)) ||
+    (filters.minPrice !== undefined &&
+      filters.maxPrice !== undefined &&
+      filters.minPrice > filters.maxPrice)
+  ) {
+    throw new Error("Marketplace filters are invalid.");
+  }
+
   const ordering = sortOrder[sort];
+  if (!ordering) {
+    throw new Error("Marketplace sort option is invalid.");
+  }
   const fieldFilters: FirestoreFieldFilter[] = [
     {
       fieldFilter: {
@@ -290,16 +443,6 @@ export async function getFilteredListings(
       },
     },
   ];
-
-  if (filters.category) {
-    fieldFilters.push({
-      fieldFilter: {
-        field: { fieldPath: "category" },
-        op: "EQUAL",
-        value: encodeValue(filters.category),
-      },
-    });
-  }
 
   if (filters.condition) {
     fieldFilters.push({
@@ -340,6 +483,12 @@ export async function getFilteredListings(
             filters: fieldFilters,
           },
         };
+  const hasPriceRange =
+    filters.minPrice !== undefined || filters.maxPrice !== undefined;
+  const sortAfterPriceFilter = hasPriceRange && ordering.field !== "price";
+  const queryOrdering = sortAfterPriceFilter
+    ? { field: "price", direction: "ASCENDING" as const }
+    : ordering;
   const results = await firestoreRequest<FirestoreQueryResult[]>(
     ":runQuery",
     undefined,
@@ -352,18 +501,18 @@ export async function getFilteredListings(
           orderBy: [
             {
               field: {
-                fieldPath: ordering.field,
+                fieldPath: queryOrdering.field,
               },
-              direction: ordering.direction,
+              direction: queryOrdering.direction,
             },
           ],
-          limit: safeLimit,
+          ...(sortAfterPriceFilter ? {} : { limit: safeLimit }),
         },
       }),
     },
   );
 
-  return (results ?? [])
+  const listings = (results ?? [])
     .filter(
       (
         result,
@@ -371,6 +520,26 @@ export async function getFilteredListings(
         Boolean(result.document),
     )
     .map((result) => mapListing(result.document));
+
+  if (!sortAfterPriceFilter) {
+    return listings;
+  }
+
+  return listings
+    .sort((left, right) => {
+      const leftValue = left[ordering.field];
+      const rightValue = right[ordering.field];
+      const comparison =
+        typeof leftValue === "number" && typeof rightValue === "number"
+          ? leftValue - rightValue
+          : String(leftValue).localeCompare(String(rightValue));
+
+      return (
+        (ordering.direction === "ASCENDING" ? comparison : -comparison) ||
+        left.id.localeCompare(right.id)
+      );
+    })
+    .slice(0, safeLimit);
 }
 
 export async function getListingsBySeller(
@@ -435,32 +604,28 @@ export async function updateListing(
 ): Promise<Listing> {
   const authenticatedUid = getFirebaseUidFromIdToken(idToken);
 
-  await getListingForOwner(listingId, idToken, authenticatedUid);
+  const fields: Record<string, unknown> = Object.fromEntries(
+    Object.entries(updates).filter(([, value]) => value !== undefined),
+  );
 
-  const fields: Record<string, unknown> = {
-    ...updates,
-  };
-
-  if (updates.price !== undefined) {
-    const price = Number(updates.price);
-
-    if (!Number.isFinite(price) || price < 0) {
-      throw new Error("Listing price must be a valid non-negative number.");
-    }
-
-    fields.price = price;
+  if (
+    Object.keys(fields).length === 0 ||
+    !isValidListingFields(fields, [], UPDATE_LISTING_FIELDS)
+  ) {
+    throw new Error("Listing updates are invalid.");
   }
 
+  await getListingForOwner(listingId, idToken, authenticatedUid);
+
+  const updatedAt = new Date().toISOString();
   const encodedFields = encodeFields(fields);
 
-  encodedFields.updatedAt = {
-    timestampValue: new Date().toISOString(),
-  };
+  encodedFields.updatedAt = { stringValue: updatedAt };
 
   const document = await firestoreRequest<FirestoreDocument>(
     `listings/${encodeURIComponent(listingId)}?${getListingUpdateMask({
       ...fields,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     })}`,
     idToken,
     {

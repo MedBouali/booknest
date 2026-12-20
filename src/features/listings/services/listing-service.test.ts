@@ -75,6 +75,12 @@ const mockListing: Listing = {
   createdAt: "2026-12-16T12:00:00.000Z",
   updatedAt: "2026-12-16T12:00:00.000Z",
 };
+function getStoredFields(listing: Listing): Record<string, unknown> {
+  const fields: Record<string, unknown> = { ...listing };
+  delete fields.id;
+  return fields;
+}
+
 const mockDocument = {
   name: "projects/booknest/databases/(default)/documents/listings/listing-123",
   fields: {},
@@ -83,12 +89,38 @@ const filteredListingSortCases: {
   sort: ListingSortOption | undefined;
   fieldPath: string;
   direction: "ASCENDING" | "DESCENDING";
+  serverLimit: number | undefined;
 }[] = [
-  { sort: undefined, fieldPath: "createdAt", direction: "DESCENDING" },
-  { sort: "newest", fieldPath: "createdAt", direction: "DESCENDING" },
-  { sort: "price-asc", fieldPath: "price", direction: "ASCENDING" },
-  { sort: "price-desc", fieldPath: "price", direction: "DESCENDING" },
-  { sort: "title-asc", fieldPath: "title", direction: "ASCENDING" },
+  {
+    sort: undefined,
+    fieldPath: "price",
+    direction: "ASCENDING",
+    serverLimit: undefined,
+  },
+  {
+    sort: "newest",
+    fieldPath: "price",
+    direction: "ASCENDING",
+    serverLimit: undefined,
+  },
+  {
+    sort: "price-asc",
+    fieldPath: "price",
+    direction: "ASCENDING",
+    serverLimit: 7,
+  },
+  {
+    sort: "price-desc",
+    fieldPath: "price",
+    direction: "DESCENDING",
+    serverLimit: 7,
+  },
+  {
+    sort: "title-asc",
+    fieldPath: "price",
+    direction: "ASCENDING",
+    serverLimit: undefined,
+  },
 ];
 
 describe("Listing service", () => {
@@ -96,7 +128,9 @@ describe("Listing service", () => {
     vi.clearAllMocks();
     vi.mocked(firestoreRequest).mockReset();
     vi.mocked(firestoreRequest).mockResolvedValue(mockDocument);
-    vi.mocked(getFirestoreDocumentData).mockReturnValue({ ...mockListing });
+    vi.mocked(getFirestoreDocumentData).mockReturnValue(
+      getStoredFields(mockListing),
+    );
   });
 
   it("creates an active listing owned by the UID in the ID token", async () => {
@@ -117,17 +151,23 @@ describe("Listing service", () => {
     );
     expect(requestBody.fields.sellerId).toBe("seller-123");
     expect(requestBody.fields.status).toBe("active");
+    expect(requestBody.fields.createdAt).toMatchObject({
+      stringValue: expect.any(String),
+    });
+    expect(requestBody.fields.updatedAt).toMatchObject({
+      stringValue: expect.any(String),
+    });
   });
 
-  it("retrieves a listing by document ID", async () => {
+  it("retrieves an active listing by document ID without signing in", async () => {
     vi.mocked(firestoreRequest).mockResolvedValue(mockDocument);
 
-    await expect(getListingById("listing-123", idToken)).resolves.toEqual(
+    await expect(getListingById("listing-123")).resolves.toEqual(
       mockListing,
     );
     expect(firestoreRequest).toHaveBeenCalledWith(
       "listings/listing-123",
-      idToken,
+      undefined,
     );
   });
 
@@ -164,20 +204,23 @@ describe("Listing service", () => {
 
   it.each(filteredListingSortCases)(
     "queries filtered listings using the $sort ordering",
-    async ({ sort, fieldPath, direction }) => {
+    async ({ sort, fieldPath, direction, serverLimit }) => {
       vi.mocked(firestoreRequest).mockResolvedValue([
         { document: mockDocument },
       ]);
       const filters: ExploreFilters = {
-        category: "fiction",
         condition: "good",
         minPrice: 5,
         maxPrice: 20,
-        availableOnly: true,
       };
 
       await getFilteredListings(filters, 7, sort);
 
+      expect(firestoreRequest).toHaveBeenCalledWith(
+        ":runQuery",
+        undefined,
+        expect.objectContaining({ method: "POST" }),
+      );
       const requestBody = JSON.parse(
         vi.mocked(firestoreRequest).mock.calls[0][2]?.body as string,
       );
@@ -189,15 +232,80 @@ describe("Listing service", () => {
           direction,
         },
       ]);
-      expect(structuredQuery.limit).toBe(7);
+      expect(structuredQuery.limit).toBe(serverLimit);
       expect(
         structuredQuery.where.compositeFilter.filters.map(
           (filter: { fieldFilter: { field: { fieldPath: string } } }) =>
             filter.fieldFilter.field.fieldPath,
         ),
-      ).toEqual(["status", "category", "condition", "price", "price"]);
+      ).toEqual(["status", "condition", "price", "price"]);
+      expect(
+        structuredQuery.where.compositeFilter.filters[0].fieldFilter.value,
+      ).toEqual({ stringValue: "active" });
     },
   );
+
+  it("sorts and limits locally when price bounds conflict with the selected sort", async () => {
+    const documents = [
+      { ...mockDocument, name: "projects/booknest/documents/listings/cheap-z" },
+      { ...mockDocument, name: "projects/booknest/documents/listings/mid-a" },
+      { ...mockDocument, name: "projects/booknest/documents/listings/high-b" },
+    ];
+    vi.mocked(firestoreRequest).mockResolvedValue(
+      documents.map((document) => ({ document })),
+    );
+    vi.mocked(getFirestoreDocumentData)
+      .mockReturnValueOnce(
+        getStoredFields({ ...mockListing, title: "Zebra", price: 5 }),
+      )
+      .mockReturnValueOnce(
+        getStoredFields({ ...mockListing, title: "Apple", price: 10 }),
+      )
+      .mockReturnValueOnce(
+        getStoredFields({ ...mockListing, title: "Birch", price: 15 }),
+      );
+
+    const result = await getFilteredListings(
+      {
+        condition: "",
+        minPrice: 5,
+        maxPrice: 20,
+      },
+      2,
+      "title-asc",
+    );
+
+    expect(result.map((listing) => listing.title)).toEqual(["Apple", "Birch"]);
+    const requestBody = JSON.parse(
+      vi.mocked(firestoreRequest).mock.calls[0][2]?.body as string,
+    );
+    expect(requestBody.structuredQuery.orderBy).toEqual([
+      { field: { fieldPath: "price" }, direction: "ASCENDING" },
+    ]);
+    expect(requestBody.structuredQuery).not.toHaveProperty("limit");
+  });
+
+  it("combines active status, condition, sorting, and server limit without price bounds", async () => {
+    vi.mocked(firestoreRequest).mockResolvedValue([{ document: mockDocument }]);
+
+    await getFilteredListings(
+      { condition: "good", minPrice: undefined, maxPrice: undefined },
+      3,
+      "title-asc",
+    );
+
+    const requestBody = JSON.parse(
+      vi.mocked(firestoreRequest).mock.calls[0][2]?.body as string,
+    );
+    expect(requestBody.structuredQuery.where.compositeFilter.filters.map(
+      (filter: { fieldFilter: { field: { fieldPath: string } } }) =>
+        filter.fieldFilter.field.fieldPath,
+    )).toEqual(["status", "condition"]);
+    expect(requestBody.structuredQuery.orderBy).toEqual([
+      { field: { fieldPath: "title" }, direction: "ASCENDING" },
+    ]);
+    expect(requestBody.structuredQuery.limit).toBe(3);
+  });
 
   it("does not allow retrieving another seller's listings", async () => {
     await expect(
@@ -208,7 +316,7 @@ describe("Listing service", () => {
 
   it("does not allow updating a listing owned by another user", async () => {
     vi.mocked(getFirestoreDocumentData).mockReturnValue({
-      ...mockListing,
+      ...getStoredFields(mockListing),
       sellerId: "seller-456",
     });
 
@@ -220,7 +328,7 @@ describe("Listing service", () => {
 
   it("does not allow deleting a listing owned by another user", async () => {
     vi.mocked(getFirestoreDocumentData).mockReturnValue({
-      ...mockListing,
+      ...getStoredFields(mockListing),
       sellerId: "seller-456",
     });
 
@@ -247,6 +355,40 @@ describe("Listing service", () => {
     expect(firestoreRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { price: 100_001 },
+    { quantity: 1.5 },
+    { quantity: 0 },
+    { currency: "usd" },
+    { authors: ["valid", 42] },
+    { unexpectedField: "not stored in the listing schema" },
+  ])("rejects invalid listing fields before writing: %o", async (overrides) => {
+    const input = Object.assign({}, mockInput, overrides);
+
+    await expect(createListing(input, idToken)).rejects.toThrow(
+      "Listing fields are invalid.",
+    );
+    expect(firestoreRequest).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid updates before reading or writing a listing", async () => {
+    await expect(
+      updateListing("listing-123", { quantity: 10_000 }, idToken),
+    ).rejects.toThrow("Listing updates are invalid.");
+    expect(firestoreRequest).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed listing documents returned by Firestore", async () => {
+    vi.mocked(getFirestoreDocumentData).mockReturnValue({
+      ...getStoredFields(mockListing),
+      quantity: 1.5,
+    });
+
+    await expect(getListingById("listing-123")).rejects.toThrow(
+      "Firestore returned an invalid listing document.",
+    );
+  });
+
   it("supports owner updates and deletes", async () => {
     vi.mocked(firestoreRequest)
       .mockResolvedValueOnce(mockDocument)
@@ -257,6 +399,12 @@ describe("Listing service", () => {
     await expect(
       updateListing("listing-123", { title: "Updated" }, idToken),
     ).resolves.toEqual(mockListing);
+    const updateBody = JSON.parse(
+      vi.mocked(firestoreRequest).mock.calls[1][2]?.body as string,
+    );
+    expect(updateBody.fields.updatedAt).toMatchObject({
+      stringValue: expect.any(String),
+    });
     await expect(deleteListing("listing-123", idToken)).resolves.toBeUndefined();
     expect(firestoreRequest).toHaveBeenCalledTimes(4);
     expect(firestoreRequest).toHaveBeenLastCalledWith(

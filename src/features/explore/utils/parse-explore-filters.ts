@@ -5,11 +5,9 @@ import {
 } from "../types/explore-filters";
 
 interface FilterSearchParams {
-  category?: string;
   condition?: string;
   minPrice?: string;
   maxPrice?: string;
-  availableOnly?: string;
 }
 
 function parsePrice(value?: string): number | undefined {
@@ -33,14 +31,12 @@ export function parseExploreFilters(
   const maxPrice = parsePrice(params.maxPrice);
 
   return {
-    category: params.category?.trim() ?? "",
     condition: condition ?? "",
     minPrice,
     maxPrice:
       minPrice !== undefined && maxPrice !== undefined && maxPrice < minPrice
         ? undefined
         : maxPrice,
-    availableOnly: params.availableOnly !== "false",
   };
 }
 

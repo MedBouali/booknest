@@ -27,7 +27,6 @@ interface ExplorePageProps {
     condition?: string;
     minPrice?: string;
     maxPrice?: string;
-    availableOnly?: string;
     sort?: string;
   }>;
 }
@@ -97,11 +96,9 @@ async function ExploreFilterSidebar({
 
   return params.tab === "listings" ? (
     <MarketplaceFilters
-      category={filters.category}
       condition={filters.condition}
       minPrice={params.minPrice}
       maxPrice={params.maxPrice}
-      availableOnly={filters.availableOnly}
     />
   ) : (
     <ExploreFilters />
@@ -206,16 +203,12 @@ async function ExploreSearchResults({
               <MarketplaceSort
                 value={sort}
                 queryParams={{
-                  category: filters.category,
                   condition: filters.condition,
                   ...(params.minPrice && {
                     minPrice: params.minPrice,
                   }),
                   ...(params.maxPrice && {
                     maxPrice: params.maxPrice,
-                  }),
-                  ...(params.availableOnly && {
-                    availableOnly: params.availableOnly,
                   }),
                 }}
               />

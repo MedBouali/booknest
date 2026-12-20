@@ -5,29 +5,23 @@ import { parseExploreFilters } from "./parse-explore-filters";
 describe("parseExploreFilters", () => {
   it("returns default filters when parameters are empty", () => {
     expect(parseExploreFilters({})).toEqual({
-      category: "",
       condition: "",
       minPrice: undefined,
       maxPrice: undefined,
-      availableOnly: true,
     });
   });
 
   it("parses valid filters", () => {
     expect(
       parseExploreFilters({
-        category: "fiction",
         condition: "good",
         minPrice: "5",
         maxPrice: "25",
-        availableOnly: "true",
       }),
     ).toEqual({
-      category: "fiction",
       condition: "good",
       minPrice: 5,
       maxPrice: 25,
-      availableOnly: true,
     });
   });
 
@@ -65,13 +59,5 @@ describe("parseExploreFilters", () => {
 
     expect(result.minPrice).toBe(50);
     expect(result.maxPrice).toBeUndefined();
-  });
-
-  it("allows disabling available-only filtering", () => {
-    const result = parseExploreFilters({
-      availableOnly: "false",
-    });
-
-    expect(result.availableOnly).toBe(false);
   });
 });

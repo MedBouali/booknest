@@ -26,20 +26,16 @@ describe("MarketplaceSort", () => {
       <MarketplaceSort
         value="newest"
         queryParams={{
-          category: "fiction",
           condition: "good",
+          minPrice: "5",
         }}
       />,
-    );
-
-    expect(screen.getByDisplayValue("fiction")).toHaveAttribute(
-      "name",
-      "category",
     );
 
     expect(screen.getByDisplayValue("good")).toHaveAttribute(
       "name",
       "condition",
     );
+    expect(screen.getByDisplayValue("5")).toHaveAttribute("name", "minPrice");
   });
 });

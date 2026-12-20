@@ -1,7 +1,6 @@
 import { SlidersHorizontal, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -10,23 +9,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { bookCategories } from "@/lib/constants/book-categories";
 import { BOOK_CONDITIONS } from "../../types/explore-filters";
 
 interface MarketplaceFiltersProps {
-  category?: string;
   condition?: string;
   minPrice?: string;
   maxPrice?: string;
-  availableOnly?: boolean;
 }
 
 export function MarketplaceFilters({
-  category = "",
   condition = "",
   minPrice = "",
   maxPrice = "",
-  availableOnly = true,
 }: MarketplaceFiltersProps) {
   return (
     <aside className="space-y-5 p-1">
@@ -37,26 +31,6 @@ export function MarketplaceFilters({
 
       <form action="/explore" method="GET" className="space-y-6">
         <input type="hidden" name="tab" value="listings" />
-
-        <div className="space-y-2">
-          <label htmlFor="category" className="text-sm font-medium">
-            Category
-          </label>
-
-          <Select name="category" defaultValue={category}>
-            <SelectTrigger id="category" aria-label="Category">
-              <SelectValue placeholder="All categories" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">All categories</SelectItem>
-              {bookCategories.map((item) => (
-                <SelectItem key={item.slug} value={item.slug}>
-                  {item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
 
         <div className="space-y-2">
           <label htmlFor="condition" className="text-sm font-medium">
@@ -119,16 +93,6 @@ export function MarketplaceFilters({
             </div>
           </div>
         </div>
-
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            id="availableOnly"
-            name="availableOnly"
-            value="true"
-            defaultChecked={availableOnly}
-          />
-          Available books only
-        </label>
 
         <div className="flex gap-2">
           <Button type="submit" className="flex-1 rounded-button">
