@@ -7,6 +7,47 @@ export interface FeaturedGoogleBook {
   publishedDate?: string;
 }
 
+export interface GoogleBookDetails extends FeaturedGoogleBook {
+  publisher?: string;
+  pageCount?: number;
+  categories?: string[];
+  language?: string;
+  previewLink?: string;
+  infoLink?: string;
+  averageRating?: number;
+  ratingsCount?: number;
+  industryIdentifiers?: Array<{
+    type: string;
+    identifier: string;
+  }>;
+}
+
+interface GoogleBookDetailsResponse {
+  id: string;
+  volumeInfo?: {
+    title?: string;
+    authors?: string[];
+    description?: string;
+    publishedDate?: string;
+    publisher?: string;
+    pageCount?: number;
+    categories?: string[];
+    language?: string;
+    previewLink?: string;
+    infoLink?: string;
+    averageRating?: number;
+    ratingsCount?: number;
+    industryIdentifiers?: Array<{
+      type: string;
+      identifier: string;
+    }>;
+    imageLinks?: {
+      thumbnail?: string;
+      smallThumbnail?: string;
+    };
+  };
+}
+
 interface GoogleBooksResponse {
   totalItems?: number;
   items?: Array<{
@@ -90,6 +131,65 @@ export async function getPopularBooks(): Promise<FeaturedGoogleBook[]> {
   });
 
   return normalizeBooks(await fetchBooks(params, "popular"));
+}
+
+export async function getGoogleBookById(
+  id: string,
+): Promise<GoogleBookDetails | null> {
+  if (!id.trim()) {
+    return null;
+  }
+
+  const apiKey = process.env.GOOGLE_BOOKS_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("GOOGLE_BOOKS_API_KEY is not configured.");
+  }
+
+  const params = new URLSearchParams({ key: apiKey });
+
+  const response = await fetch(
+    `https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(id)}?${params}`,
+    {
+      next: { revalidate: 3600 },
+    },
+  );
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch book details from Google Books.");
+  }
+
+  const data: GoogleBookDetailsResponse = await response.json();
+  const volume = data.volumeInfo;
+
+  if (!volume?.title) {
+    return null;
+  }
+
+  return {
+    id: data.id,
+    title: volume.title,
+    authors: volume.authors ?? ["Unknown author"],
+    description: volume.description,
+    publishedDate: volume.publishedDate,
+    thumbnail: (
+      volume.imageLinks?.thumbnail ??
+      volume.imageLinks?.smallThumbnail
+    )?.replace("http://", "https://"),
+    publisher: volume.publisher,
+    pageCount: volume.pageCount,
+    categories: volume.categories,
+    language: volume.language,
+    previewLink: volume.previewLink,
+    infoLink: volume.infoLink,
+    averageRating: volume.averageRating,
+    ratingsCount: volume.ratingsCount,
+    industryIdentifiers: volume.industryIdentifiers,
+  };
 }
 
 export interface GoogleBooksSearchResult {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -17,7 +18,16 @@ export default function StoreLayout({ children }: StoreLayoutProps) {
 
       <Footer />
 
-      <MobileNavigation />
+      <Suspense
+        fallback={
+          <div
+            aria-hidden="true"
+            className="fixed inset-x-0 bottom-0 z-50 h-16 md:hidden"
+          />
+        }
+      >
+        <MobileNavigation />
+      </Suspense>
     </div>
   );
 }

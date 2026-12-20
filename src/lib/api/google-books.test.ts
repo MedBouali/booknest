@@ -1,10 +1,85 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  getGoogleBookById,
   getPopularBooks,
   searchGoogleBooks,
   searchGoogleBooksPage,
 } from "./google-books";
+
+describe("getGoogleBookById", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubEnv("GOOGLE_BOOKS_API_KEY", "test-api-key");
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  it("fetches and normalizes book details", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: "book/1",
+        volumeInfo: {
+          title: "Dune",
+          authors: ["Frank Herbert"],
+          publishedDate: "1965",
+          publisher: "Chilton",
+          pageCount: 412,
+          categories: ["Science Fiction"],
+          language: "en",
+          previewLink: "https://example.com/preview",
+          infoLink: "https://example.com/info",
+          averageRating: 4.5,
+          ratingsCount: 120,
+          industryIdentifiers: [
+            { type: "ISBN_13", identifier: "9780441172719" },
+          ],
+          imageLinks: {
+            thumbnail: "http://example.com/dune.jpg",
+          },
+        },
+      }),
+    });
+
+    await expect(getGoogleBookById("book/1")).resolves.toEqual({
+      id: "book/1",
+      title: "Dune",
+      authors: ["Frank Herbert"],
+      description: undefined,
+      publishedDate: "1965",
+      thumbnail: "https://example.com/dune.jpg",
+      publisher: "Chilton",
+      pageCount: 412,
+      categories: ["Science Fiction"],
+      language: "en",
+      previewLink: "https://example.com/preview",
+      infoLink: "https://example.com/info",
+      averageRating: 4.5,
+      ratingsCount: 120,
+      industryIdentifiers: [{ type: "ISBN_13", identifier: "9780441172719" }],
+    });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      "https://www.googleapis.com/books/v1/volumes/book%2F1?key=test-api-key",
+    );
+    expect(options).toEqual({ next: { revalidate: 3600 } });
+  });
+
+  it("returns null without fetching for a blank ID", async () => {
+    await expect(getGoogleBookById("  ")).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns null when the book does not exist", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+
+    await expect(getGoogleBookById("missing-book")).resolves.toBeNull();
+  });
+});
 
 describe("getPopularBooks", () => {
   const fetchMock = vi.fn();
