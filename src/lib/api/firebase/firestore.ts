@@ -177,34 +177,52 @@ export async function firestoreRequest<T>(
     headers.set("Authorization", `Bearer ${idToken}`);
   }
 
-  const response = await fetch(buildFirestoreUrl(path), {
-    ...options,
-    headers,
-  });
+  const url = buildFirestoreUrl(path);
+
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw error;
+    }
+
+    console.error("Firestore network request failed:", {
+      url,
+      error,
+    });
+
+    throw error;
+  }
 
   if (!response.ok) {
     let responseBody = "";
-    let errorResponse: FirestoreErrorResponse | undefined;
 
     if (typeof response.text === "function") {
       responseBody = await response.text();
-
-      try {
-        errorResponse = JSON.parse(responseBody) as FirestoreErrorResponse;
-      } catch {
-        // Preserve the raw response if it isn't JSON.
-      }
     } else if (typeof response.json === "function") {
       try {
-        errorResponse =
-          (await response.json()) as FirestoreErrorResponse;
+        responseBody = JSON.stringify(await response.json());
       } catch {
         // Preserve the raw response if it isn't JSON.
       }
     }
 
+    let errorResponse: FirestoreErrorResponse | undefined;
+
+    try {
+      errorResponse = JSON.parse(responseBody) as FirestoreErrorResponse;
+    } catch {
+      // Keep the original response body.
+    }
+
     console.error("FIRESTORE RAW ERROR:", {
-      url: buildFirestoreUrl(path),
+      url,
       status: response.status,
       statusText: response.statusText,
       responseBody,

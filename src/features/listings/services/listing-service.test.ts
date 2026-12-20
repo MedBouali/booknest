@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createListing,
   deleteListing,
+  getFilteredListings,
   getListingById,
   getListingsBySeller,
   getRecentListings,
@@ -13,6 +14,8 @@ import {
   firestoreRequest,
   getFirestoreDocumentData,
 } from "@/lib/api/firebase/firestore";
+import type { ExploreFilters } from "@/features/explore/types/explore-filters";
+import type { ListingSortOption } from "@/features/explore/types/explore-sorting";
 import type { CreateListingInput, Listing } from "@/types/listing";
 
 vi.mock("@/lib/api/firebase/firestore", () => ({
@@ -28,6 +31,18 @@ vi.mock("@/lib/api/firebase/firestore", () => ({
   },
   firestoreRequest: vi.fn(),
   encodeFields: vi.fn((fields: Record<string, unknown>) => fields),
+  encodeValue: vi.fn((value: unknown) => {
+    if (typeof value === "string") {
+      return { stringValue: value };
+    }
+    if (typeof value === "number") {
+      return { doubleValue: value };
+    }
+    if (typeof value === "boolean") {
+      return { booleanValue: value };
+    }
+    return { nullValue: null };
+  }),
   getFirebaseUidFromIdToken: vi.fn((idToken: string) => {
     const payload = idToken.split(".")[1];
     if (!payload) {
@@ -64,6 +79,17 @@ const mockDocument = {
   name: "projects/booknest/databases/(default)/documents/listings/listing-123",
   fields: {},
 };
+const filteredListingSortCases: {
+  sort: ListingSortOption | undefined;
+  fieldPath: string;
+  direction: "ASCENDING" | "DESCENDING";
+}[] = [
+  { sort: undefined, fieldPath: "createdAt", direction: "DESCENDING" },
+  { sort: "newest", fieldPath: "createdAt", direction: "DESCENDING" },
+  { sort: "price-asc", fieldPath: "price", direction: "ASCENDING" },
+  { sort: "price-desc", fieldPath: "price", direction: "DESCENDING" },
+  { sort: "title-asc", fieldPath: "title", direction: "ASCENDING" },
+];
 
 describe("Listing service", () => {
   beforeEach(() => {
@@ -135,6 +161,43 @@ describe("Listing service", () => {
       requestBody.structuredQuery.orderBy[0].direction,
     ).toBe("DESCENDING");
   });
+
+  it.each(filteredListingSortCases)(
+    "queries filtered listings using the $sort ordering",
+    async ({ sort, fieldPath, direction }) => {
+      vi.mocked(firestoreRequest).mockResolvedValue([
+        { document: mockDocument },
+      ]);
+      const filters: ExploreFilters = {
+        category: "fiction",
+        condition: "good",
+        minPrice: 5,
+        maxPrice: 20,
+        availableOnly: true,
+      };
+
+      await getFilteredListings(filters, 7, sort);
+
+      const requestBody = JSON.parse(
+        vi.mocked(firestoreRequest).mock.calls[0][2]?.body as string,
+      );
+      const structuredQuery = requestBody.structuredQuery;
+
+      expect(structuredQuery.orderBy).toEqual([
+        {
+          field: { fieldPath },
+          direction,
+        },
+      ]);
+      expect(structuredQuery.limit).toBe(7);
+      expect(
+        structuredQuery.where.compositeFilter.filters.map(
+          (filter: { fieldFilter: { field: { fieldPath: string } } }) =>
+            filter.fieldFilter.field.fieldPath,
+        ),
+      ).toEqual(["status", "category", "condition", "price", "price"]);
+    },
+  );
 
   it("does not allow retrieving another seller's listings", async () => {
     await expect(

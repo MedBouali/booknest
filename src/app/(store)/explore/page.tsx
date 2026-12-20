@@ -15,6 +15,9 @@ import { MarketplaceListings } from "@/features/explore/components/MarketplaceLi
 import { getFilteredListings } from "@/features/listings/services/listing-service";
 import type { Listing } from "@/types/listing";
 
+import { MarketplaceSort } from "@/features/explore/components/MarketplaceSort";
+import { parseListingSort } from "@/features/explore/utils/parse-listing-sort";
+
 interface ExplorePageProps {
   searchParams: Promise<{
     q?: string;
@@ -25,6 +28,7 @@ interface ExplorePageProps {
     minPrice?: string;
     maxPrice?: string;
     availableOnly?: string;
+    sort?: string;
   }>;
 }
 
@@ -121,6 +125,7 @@ async function ExploreSearchResults({
     searchParams,
   ]);
   const filters = parseExploreFilters(params);
+  const sort = parseListingSort(params.sort);
   const activeTab =
     requestedTab === "listings"
       ? "listings"
@@ -136,9 +141,14 @@ async function ExploreSearchResults({
 
   if (activeTab === "listings") {
     try {
-      listings = await getFilteredListings(filters, 20);
+      listings = await getFilteredListings(filters, 20, sort);
     } catch (error) {
-      console.error("Failed to load marketplace listings:", error);
+      if (error instanceof Error && error.name === "AbortError") {
+        console.warn("Marketplace request was cancelled.");
+      } else {
+        console.error("Failed to load marketplace listings:", error);
+      }
+
       listingsError = true;
     }
   } else if (searchQuery) {
@@ -148,10 +158,12 @@ async function ExploreSearchResults({
         requestedPage,
         PAGE_SIZE,
       );
+
       books = result.books;
       totalItems = result.totalItems;
       safePage = result.currentPage;
-    } catch {
+    } catch (searchError) {
+      console.error("Failed to search Google Books:", searchError);
       error = true;
     }
   }
@@ -178,11 +190,39 @@ async function ExploreSearchResults({
 
       {activeTab === "listings" ? (
         listingsError ? (
-          <p role="alert" className="rounded-xl bg-white p-6 text-sm text-danger">
+          <p
+            role="alert"
+            className="rounded-xl bg-white p-6 text-sm text-danger"
+          >
             Unable to load marketplace listings. Please try again later.
           </p>
         ) : (
-          <MarketplaceListings listings={listings} />
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-md font-semibold text-foreground">
+                Marketplace listings
+              </h2>
+
+              <MarketplaceSort
+                value={sort}
+                queryParams={{
+                  category: filters.category,
+                  condition: filters.condition,
+                  ...(params.minPrice && {
+                    minPrice: params.minPrice,
+                  }),
+                  ...(params.maxPrice && {
+                    maxPrice: params.maxPrice,
+                  }),
+                  ...(params.availableOnly && {
+                    availableOnly: params.availableOnly,
+                  }),
+                }}
+              />
+            </div>
+
+            <MarketplaceListings listings={listings} />
+          </div>
         )
       ) : error ? (
         <p role="alert" className="rounded-xl bg-white p-6 text-sm text-danger">

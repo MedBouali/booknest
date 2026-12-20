@@ -9,6 +9,7 @@ import {
   type FirestoreValue,
 } from "@/lib/api/firebase/firestore";
 import type { ExploreFilters } from "@/features/explore/types/explore-filters";
+import type { ListingSortOption } from "@/features/explore/types/explore-sorting";
 import type {
   CreateListingInput,
   Listing,
@@ -36,6 +37,27 @@ const CONDITIONS: readonly ListingCondition[] = [
   "acceptable",
 ];
 const STATUSES: readonly ListingStatus[] = ["active", "sold", "inactive"];
+const sortOrder = {
+  newest: {
+    field: "createdAt",
+    direction: "DESCENDING",
+  },
+  "price-asc": {
+    field: "price",
+    direction: "ASCENDING",
+  },
+  "price-desc": {
+    field: "price",
+    direction: "DESCENDING",
+  },
+  "title-asc": {
+    field: "title",
+    direction: "ASCENDING",
+  },
+} satisfies Record<
+  ListingSortOption,
+  { field: string; direction: "ASCENDING" | "DESCENDING" }
+>;
 
 function isListingCondition(value: unknown): value is ListingCondition {
   return CONDITIONS.some((condition) => condition === value);
@@ -151,21 +173,31 @@ export async function createListing(
   idToken: string,
 ): Promise<Listing> {
   const sellerId = getFirebaseUidFromIdToken(idToken);
+
+  const price = Number(input.price);
+
+  if (!Number.isFinite(price) || price < 0) {
+    throw new Error("Listing price must be a valid non-negative number.");
+  }
+
   const now = new Date().toISOString();
+
+  const fields = encodeFields({
+    ...input,
+    price,
+    sellerId,
+    status: "active",
+  });
+
+  fields.createdAt = { timestampValue: now };
+  fields.updatedAt = { timestampValue: now };
+
   const document = await firestoreRequest<FirestoreDocument>(
     "listings",
     idToken,
     {
       method: "POST",
-      body: JSON.stringify({
-        fields: encodeFields({
-          ...input,
-          sellerId,
-          status: "active",
-          createdAt: now,
-          updatedAt: now,
-        }),
-      }),
+      body: JSON.stringify({ fields }),
     },
   );
 
@@ -243,10 +275,12 @@ export async function getRecentListings(
 export async function getFilteredListings(
   filters: ExploreFilters,
   limit = 20,
+  sort: ListingSortOption = "newest",
 ): Promise<Listing[]> {
   const safeLimit = Number.isFinite(limit)
     ? Math.min(Math.max(Math.trunc(limit), 1), 20)
     : 20;
+  const ordering = sortOrder[sort];
   const fieldFilters: FirestoreFieldFilter[] = [
     {
       fieldFilter: {
@@ -315,6 +349,14 @@ export async function getFilteredListings(
         structuredQuery: {
           from: [{ collectionId: "listings" }],
           where,
+          orderBy: [
+            {
+              field: {
+                fieldPath: ordering.field,
+              },
+              direction: ordering.direction,
+            },
+          ],
           limit: safeLimit,
         },
       }),
@@ -392,18 +434,40 @@ export async function updateListing(
   idToken: string,
 ): Promise<Listing> {
   const authenticatedUid = getFirebaseUidFromIdToken(idToken);
+
   await getListingForOwner(listingId, idToken, authenticatedUid);
 
   const fields: Record<string, unknown> = {
     ...updates,
-    updatedAt: new Date().toISOString(),
   };
+
+  if (updates.price !== undefined) {
+    const price = Number(updates.price);
+
+    if (!Number.isFinite(price) || price < 0) {
+      throw new Error("Listing price must be a valid non-negative number.");
+    }
+
+    fields.price = price;
+  }
+
+  const encodedFields = encodeFields(fields);
+
+  encodedFields.updatedAt = {
+    timestampValue: new Date().toISOString(),
+  };
+
   const document = await firestoreRequest<FirestoreDocument>(
-    `listings/${encodeURIComponent(listingId)}?${getListingUpdateMask(fields)}`,
+    `listings/${encodeURIComponent(listingId)}?${getListingUpdateMask({
+      ...fields,
+      updatedAt: new Date().toISOString(),
+    })}`,
     idToken,
     {
       method: "PATCH",
-      body: JSON.stringify({ fields: encodeFields(fields) }),
+      body: JSON.stringify({
+        fields: encodedFields,
+      }),
     },
   );
 
