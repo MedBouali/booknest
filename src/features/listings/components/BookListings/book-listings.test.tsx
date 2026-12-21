@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import type { Listing } from "@/types/listing";
@@ -54,6 +55,67 @@ describe("BookListings", () => {
     expect(screen.getByText("The Great Gatsby")).toBeInTheDocument();
     expect(screen.getByText("Pride and Prejudice")).toBeInTheDocument();
     expect(screen.getByText("2 offers")).toBeInTheDocument();
+  });
+
+  it("filters offers by condition and clears the filter", async () => {
+    const goodListing: Listing = {
+      ...mockListing,
+      id: "listing-456",
+      title: "Pride and Prejudice",
+      condition: "good",
+    };
+    const user = userEvent.setup();
+
+    render(<BookListings listings={[mockListing, goodListing]} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Condition" }));
+    await user.click(screen.getByRole("option", { name: "Good" }));
+
+    expect(screen.getByText("Pride and Prejudice")).toBeInTheDocument();
+    expect(screen.queryByText("The Great Gatsby")).not.toBeInTheDocument();
+    expect(screen.getByText("1 offer")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(screen.getByText("The Great Gatsby")).toBeInTheDocument();
+    expect(screen.getByText("2 offers")).toBeInTheDocument();
+  });
+
+  it("shows an empty result state when no offers match", async () => {
+    const user = userEvent.setup();
+
+    render(<BookListings listings={[mockListing]} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Condition" }));
+    await user.click(screen.getByRole("option", { name: "Good" }));
+
+    expect(
+      screen.getByRole("heading", { name: "No matching offers" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("0 offers")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(screen.getByText("The Great Gatsby")).toBeInTheDocument();
+  });
+
+  it("sorts offers by price", async () => {
+    const lowerPricedListing = {
+      ...mockListing,
+      id: "listing-456",
+      title: "Pride and Prejudice",
+      price: 10,
+    };
+    const user = userEvent.setup();
+
+    render(<BookListings listings={[mockListing, lowerPricedListing]} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Sort by" }));
+    await user.click(screen.getByRole("option", { name: "Lowest price" }));
+
+    const offerLinks = screen.getAllByRole("link", { name: "View offer" });
+    expect(offerLinks[0]).toHaveAttribute("href", "/listings/listing-456");
+    expect(offerLinks[1]).toHaveAttribute("href", "/listings/listing-123");
   });
 
   it.each([

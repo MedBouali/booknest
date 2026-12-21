@@ -1,9 +1,13 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
 import Link from "next/link";
 import { BookOpen, ShoppingBag } from "lucide-react";
 
-import type { Listing } from "@/types/listing";
-import { buttonVariants } from "@/components/ui/button";
+import type { Listing, ListingCondition } from "@/types/listing";
 import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardDescription,
@@ -11,11 +15,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils/cn";
 
 interface BookListingsProps {
   listings: Listing[];
 }
+
+type SortOption = "newest" | "oldest" | "price-asc" | "price-desc";
 
 const conditionLabels: Record<Listing["condition"], string> = {
   new: "New",
@@ -24,7 +37,52 @@ const conditionLabels: Record<Listing["condition"], string> = {
   acceptable: "Acceptable",
 };
 
+const sortOptions: { label: string; value: SortOption }[] = [
+  { label: "Newest first", value: "newest" },
+  { label: "Oldest first", value: "oldest" },
+  { label: "Lowest price", value: "price-asc" },
+  { label: "Highest price", value: "price-desc" },
+];
+
+function isListingCondition(value: string): value is ListingCondition {
+  return Object.hasOwn(conditionLabels, value);
+}
+
+function isSortOption(value: string): value is SortOption {
+  return sortOptions.some((option) => option.value === value);
+}
+
 export function BookListings({ listings }: BookListingsProps) {
+  const [condition, setCondition] = useState<ListingCondition | "all">("all");
+  const [sort, setSort] = useState<SortOption>("newest");
+
+  const filteredListings = useMemo(() => {
+    const filtered = listings.filter(
+      (listing) => condition === "all" || listing.condition === condition,
+    );
+
+    return [...filtered].sort((a, b) => {
+      if (
+        (sort === "price-asc" || sort === "price-desc") &&
+        a.currency !== b.currency
+      ) {
+        return a.currency.localeCompare(b.currency);
+      }
+
+      switch (sort) {
+        case "price-asc":
+          return a.price - b.price;
+        case "price-desc":
+          return b.price - a.price;
+        case "oldest":
+          return a.createdAt.localeCompare(b.createdAt);
+        case "newest":
+        default:
+          return b.createdAt.localeCompare(a.createdAt);
+      }
+    });
+  }, [listings, condition, sort]);
+
   return (
     <section
       aria-labelledby="available-listings-heading"
@@ -46,13 +104,84 @@ export function BookListings({ listings }: BookListingsProps) {
           </p>
         </div>
 
-        <span className="text-sm text-muted">
-          {listings.length} {listings.length === 1 ? "offer" : "offers"}
+        <span className="text-sm text-muted" aria-live="polite">
+          {filteredListings.length}{" "}
+          {filteredListings.length === 1 ? "offer" : "offers"}
         </span>
       </div>
 
+      {listings.length > 0 && (
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-end">
+          {condition !== "all" && filteredListings.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCondition("all")}
+              className="text-primary"
+            >
+              Clear filters
+            </Button>
+          )}
+
+          <div className="flex items-center gap-2">
+            <div className="flex-1 space-y-1.5">
+              <Select
+                value={condition}
+                onValueChange={(value) => {
+                  if (value === "all" || isListingCondition(value)) {
+                    setCondition(value);
+                  }
+                }}
+              >
+                <SelectTrigger
+                  id="listing-condition"
+                  aria-label="Condition"
+                  className="w-full sm:min-w-44"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All conditions</SelectItem>
+                  {Object.entries(conditionLabels).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                if (isSortOption(value)) {
+                  setSort(value);
+                }
+              }}
+            >
+              <SelectTrigger
+                id="listing-sort"
+                aria-label="Sort by"
+                className="w-full sm:min-w-44"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {sortOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+
       {listings.length === 0 ? (
-        <Card className="my-8 border-dashed px-6 py-12 text-center">
+        <Card className="mt-4 mb-8 border-dashed px-6 text-center">
           <CardHeader className="items-center gap-0">
             <BookOpen aria-hidden="true" className="size-10 text-muted" />
 
@@ -72,9 +201,28 @@ export function BookListings({ listings }: BookListingsProps) {
             </Link>
           </CardFooter>
         </Card>
+      ) : filteredListings.length === 0 ? (
+        <Card className="mt-3 mb-8 border-dashed p-10 text-center">
+          <CardHeader className="items-center">
+            <CardTitle>No matching offers</CardTitle>
+            <CardDescription>
+              Try selecting another book condition.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="justify-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-primary"
+              onClick={() => setCondition("all")}
+            >
+              Clear filters
+            </Button>
+          </CardFooter>
+        </Card>
       ) : (
-        <div className="my-8 grid gap-4">
-          {listings.map((listing) => (
+        <div className="mt-3 mb-8 grid gap-4">
+          {filteredListings.map((listing) => (
             <Card
               key={listing.id}
               className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"
