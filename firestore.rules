@@ -65,6 +65,15 @@ service cloud.firestore {
         && data.updatedAt is string;
     }
 
+    function isValidSellerProfile(data) {
+      return data.keys().hasAll(['displayName', 'photoURL', 'createdAt'])
+        && data.keys().hasOnly(['displayName', 'photoURL', 'createdAt'])
+        && isOptionalString(data.displayName, 100)
+        && isOptionalString(data.photoURL, 2048)
+        && data.createdAt is string
+        && data.createdAt.size() <= 64;
+    }
+
     function isValidListing(data) {
       return data.keys().hasAll([
           'googleBookId', 'sellerId', 'title', 'authors', 'coverImage', 'price',
@@ -128,6 +137,22 @@ service cloud.firestore {
         && isOptionalString(request.resource.data.phoneNumber, 40)
         && isOptionalString(request.resource.data.address, 500)
         && isOptionalString(request.resource.data.bio, 2000);
+
+      allow delete: if false;
+    }
+
+    match /sellerProfiles/{uid} {
+      allow read: if true;
+
+      allow create: if isOwner(uid)
+        && isValidSellerProfile(request.resource.data);
+
+      allow update: if isOwner(uid)
+        && isValidSellerProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'photoURL'
+        ]);
 
       allow delete: if false;
     }

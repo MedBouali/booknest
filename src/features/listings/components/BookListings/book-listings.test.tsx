@@ -57,6 +57,43 @@ describe("BookListings", () => {
     expect(screen.getByText("2 offers")).toBeInTheDocument();
   });
 
+  it("displays a seller name and photo on each offer from that seller", () => {
+    const secondListing = {
+      ...mockListing,
+      id: "listing-456",
+      title: "Pride and Prejudice",
+    };
+
+    render(
+      <BookListings
+        listings={[mockListing, secondListing]}
+        sellerProfiles={{
+          "seller-123": {
+            displayName: "Taylor Reader",
+            photoURL: "https://example.com/taylor.jpg",
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getAllByText("Taylor Reader")).toHaveLength(2);
+    expect(
+      document.querySelectorAll('img[src="https://example.com/taylor.jpg"]'),
+    ).toHaveLength(2);
+  });
+
+  it("uses a fallback label and avatar when the public seller profile is missing", () => {
+    render(<BookListings listings={[mockListing]} sellerProfiles={{}} />);
+
+    const fallbackLabel = screen.getByText("BookNest seller");
+    expect(fallbackLabel).toBeInTheDocument();
+    expect(
+      fallbackLabel.parentElement?.querySelector("svg"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("The Great Gatsby")).toBeInTheDocument();
+  });
+
   it("filters offers by condition and clears the filter", async () => {
     const goodListing: Listing = {
       ...mockListing,

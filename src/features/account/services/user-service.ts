@@ -12,6 +12,7 @@ import type {
   UpdateUserProfileInput,
   UserProfile,
 } from "@/types/user";
+import { syncPublicSellerProfile } from "@/features/seller/services";
 
 const PROFILE_UPDATE_FIELDS = new Set([
   "displayName",
@@ -185,34 +186,44 @@ export async function getOrCreateUserProfile(
   assertAuthenticatedUid(authUser.uid, idToken);
 
   const existingProfile = await getUserProfile(authUser.uid, idToken);
-  if (existingProfile) {
-    return existingProfile;
+  let userProfile = existingProfile;
+
+  if (!userProfile) {
+    try {
+      userProfile = await createUserProfile(
+        {
+          uid: authUser.uid,
+          email: authUser.email ?? "",
+          displayName: authUser.displayName ?? null,
+          photoURL: authUser.photoURL ?? null,
+          phoneNumber: authUser.phoneNumber ?? null,
+          address: null,
+          bio: null,
+        },
+        idToken,
+      );
+    } catch (error) {
+      if (error instanceof FirestoreError && error.status === 409) {
+        userProfile = await getUserProfile(authUser.uid, idToken);
+      }
+
+      if (!userProfile) {
+        throw error;
+      }
+    }
   }
 
   try {
-    return await createUserProfile(
+    await syncPublicSellerProfile(
       {
-        uid: authUser.uid,
-        email: authUser.email ?? "",
         displayName: authUser.displayName ?? null,
         photoURL: authUser.photoURL ?? null,
-        phoneNumber: authUser.phoneNumber ?? null,
-        address: null,
-        bio: null,
       },
       idToken,
     );
   } catch (error) {
-    if (error instanceof FirestoreError && error.status === 409) {
-      const profileCreatedByAnotherSignIn = await getUserProfile(
-        authUser.uid,
-        idToken,
-      );
-      if (profileCreatedByAnotherSignIn) {
-        return profileCreatedByAnotherSignIn;
-      }
-    }
-
-    throw error;
+    console.error("Failed to synchronize public seller profile:", error);
   }
+
+  return userProfile;
 }

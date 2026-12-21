@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 
 import Link from "next/link";
-import { BookOpen, ShoppingBag } from "lucide-react";
+import { BookOpen, ShoppingBag, UserRound } from "lucide-react";
 
 import type { Listing, ListingCondition } from "@/types/listing";
+import type { PublicSellerProfile } from "@/types/seller";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -26,6 +28,7 @@ import { cn } from "@/lib/utils/cn";
 
 interface BookListingsProps {
   listings: Listing[];
+  sellerProfiles?: Record<string, PublicSellerProfile | null>;
 }
 
 type SortOption = "newest" | "oldest" | "price-asc" | "price-desc";
@@ -52,7 +55,10 @@ function isSortOption(value: string): value is SortOption {
   return sortOptions.some((option) => option.value === value);
 }
 
-export function BookListings({ listings }: BookListingsProps) {
+export function BookListings({
+  listings,
+  sellerProfiles = {},
+}: BookListingsProps) {
   const [condition, setCondition] = useState<ListingCondition | "all">("all");
   const [sort, setSort] = useState<SortOption>("newest");
 
@@ -222,51 +228,73 @@ export function BookListings({ listings }: BookListingsProps) {
         </Card>
       ) : (
         <div className="mt-3 mb-8 grid gap-4">
-          {filteredListings.map((listing) => (
-            <Card
-              key={listing.id}
-              className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <CardHeader className="min-w-0 flex-1 gap-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge>{conditionLabels[listing.condition]}</Badge>
+          {filteredListings.map((listing) => {
+            const profile = Object.hasOwn(sellerProfiles, listing.sellerId)
+              ? sellerProfiles[listing.sellerId]
+              : null;
+            const sellerName =
+              profile?.displayName?.trim() || "BookNest seller";
 
-                  <span className="text-xs text-muted">
-                    {listing.quantity}{" "}
-                    {listing.quantity === 1 ? "copy" : "copies"} available
-                  </span>
-                </div>
+            return (
+              <Card
+                key={listing.id}
+                className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <CardHeader className="min-w-0 flex-1 gap-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge>{conditionLabels[listing.condition]}</Badge>
 
-                <CardTitle className="mt-3 text-sm font-medium">
-                  {listing.title}
-                </CardTitle>
+                    <span className="text-xs text-muted">
+                      {listing.quantity}{" "}
+                      {listing.quantity === 1 ? "copy" : "copies"} available
+                    </span>
+                  </div>
 
-                <CardDescription className="mt-1 line-clamp-2">
-                  {listing.description}
-                </CardDescription>
-              </CardHeader>
+                  <div className="mt-3 flex items-center gap-2">
+                    <Avatar aria-hidden="true" className="size-8">
+                      {profile?.photoURL && (
+                        <AvatarImage src={profile.photoURL} alt="" />
+                      )}
+                      <AvatarFallback>
+                        <UserRound aria-hidden="true" className="size-4" />
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="text-sm font-medium text-foreground">
+                      {sellerName}
+                    </span>
+                  </div>
 
-              <CardFooter className="shrink-0 justify-between gap-5 pt-0 sm:justify-end">
-                <div>
-                  <p className="text-xl font-bold text-foreground">
-                    {new Intl.NumberFormat(undefined, {
-                      style: "currency",
-                      currency: listing.currency,
-                    }).format(listing.price)}
-                  </p>
-                  <p className="text-xs text-muted">per copy</p>
-                </div>
+                  <CardTitle className="mt-3 text-sm font-medium">
+                    {listing.title}
+                  </CardTitle>
 
-                <Link
-                  href={`/listings/${encodeURIComponent(listing.id)}`}
-                  className={cn(buttonVariants(), "shrink-0 rounded-button")}
-                >
-                  <ShoppingBag aria-hidden="true" className="size-4" />
-                  View offer
-                </Link>
-              </CardFooter>
-            </Card>
-          ))}
+                  <CardDescription className="mt-1 line-clamp-2">
+                    {listing.description}
+                  </CardDescription>
+                </CardHeader>
+
+                <CardFooter className="shrink-0 justify-between gap-5 pt-0 sm:justify-end">
+                  <div>
+                    <p className="text-xl font-bold text-foreground">
+                      {new Intl.NumberFormat(undefined, {
+                        style: "currency",
+                        currency: listing.currency,
+                      }).format(listing.price)}
+                    </p>
+                    <p className="text-xs text-muted">per copy</p>
+                  </div>
+
+                  <Link
+                    href={`/listings/${encodeURIComponent(listing.id)}`}
+                    className={cn(buttonVariants(), "shrink-0 rounded-button")}
+                  >
+                    <ShoppingBag aria-hidden="true" className="size-4" />
+                    View offer
+                  </Link>
+                </CardFooter>
+              </Card>
+            );
+          })}
         </div>
       )}
     </section>

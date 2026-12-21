@@ -6,6 +6,7 @@ import type { Listing } from "@/types/listing";
 import BookPage, { generateMetadata } from "./page";
 import { getGoogleBookById } from "@/lib/api/google-books";
 import { getActiveListingsByBookId } from "@/features/listings/services";
+import { getPublicSellerProfiles } from "@/features/seller/services";
 
 const { notFoundMock } = vi.hoisted(() => ({
   notFoundMock: vi.fn(() => {
@@ -23,6 +24,10 @@ vi.mock("@/lib/api/google-books", () => ({
 
 vi.mock("@/features/listings/services", () => ({
   getActiveListingsByBookId: vi.fn(),
+}));
+
+vi.mock("@/features/seller/services", () => ({
+  getPublicSellerProfiles: vi.fn(),
 }));
 
 vi.mock("@/features/books/components/BookDetails", () => ({
@@ -75,6 +80,7 @@ describe("BookPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getActiveListingsByBookId).mockResolvedValue([]);
+    vi.mocked(getPublicSellerProfiles).mockResolvedValue({});
   });
 
   it("renders book details and available listings", async () => {
@@ -97,6 +103,22 @@ describe("BookPage", () => {
 
     expect(getActiveListingsByBookId).toHaveBeenCalledOnce();
     expect(getActiveListingsByBookId).toHaveBeenCalledWith("book-123");
+    expect(getPublicSellerProfiles).toHaveBeenCalledWith([]);
+  });
+
+  it("passes seller UIDs to the batched profile loader", async () => {
+    vi.mocked(getGoogleBookById).mockResolvedValue(mockBook);
+    vi.mocked(getActiveListingsByBookId).mockResolvedValue([
+      mockListing,
+      { ...mockListing, id: "listing-456" },
+    ]);
+
+    await BookPage({ params: Promise.resolve({ id: "book-123" }) });
+
+    expect(getPublicSellerProfiles).toHaveBeenCalledWith([
+      "seller-123",
+      "seller-123",
+    ]);
   });
 
   it("calls notFound for a blank ID", async () => {

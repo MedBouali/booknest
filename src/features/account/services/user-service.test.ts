@@ -11,7 +11,12 @@ import {
   firestoreRequest,
   getFirestoreDocumentData,
 } from "@/lib/api/firebase/firestore";
+import { syncPublicSellerProfile } from "@/features/seller/services";
 import type { UserProfile } from "@/types/user";
+
+vi.mock("@/features/seller/services", () => ({
+  syncPublicSellerProfile: vi.fn(),
+}));
 
 vi.mock("@/lib/api/firebase/firestore", () => ({
   FirestoreError: class FirestoreError extends Error {
@@ -119,6 +124,13 @@ describe("User profile service", () => {
     expect(result).toEqual(profile);
     expect(firestoreRequest).toHaveBeenCalledTimes(1);
     expect(firestoreRequest).toHaveBeenCalledWith(`users/${uid}`, idToken);
+    expect(syncPublicSellerProfile).toHaveBeenCalledWith(
+      {
+        displayName: "Changed name",
+        photoURL: null,
+      },
+      idToken,
+    );
   });
 
   it("creates a profile when none exists", async () => {
@@ -138,6 +150,37 @@ describe("User profile service", () => {
       idToken,
       expect.objectContaining({ method: "POST" }),
     );
+    expect(syncPublicSellerProfile).toHaveBeenCalledWith(
+      {
+        displayName: profile.displayName,
+        photoURL: null,
+      },
+      idToken,
+    );
+  });
+
+  it("reports public profile sync failures without failing sign-in", async () => {
+    vi.mocked(firestoreRequest).mockResolvedValue(document);
+    vi.mocked(syncPublicSellerProfile).mockRejectedValueOnce(
+      new Error("Public profile unavailable"),
+    );
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      await expect(
+        getOrCreateUserProfile(
+          { uid, email: profile.email, displayName: profile.displayName },
+          idToken,
+        ),
+      ).resolves.toEqual(profile);
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Failed to synchronize public seller profile:",
+        expect.any(Error),
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("updates editable profile fields without sending role or UID", async () => {
