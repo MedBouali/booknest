@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { BookDetails } from "@/features/books/components/BookDetails";
+import { BookListings } from "@/features/listings/components/BookListings";
 import { getGoogleBookById } from "@/lib/api/google-books";
+import { getActiveListingsByBookId } from "@/features/listings/services";
 
 interface BookPageProps {
   params: Promise<{
@@ -55,5 +57,15 @@ export default async function BookPage({ params }: BookPageProps) {
     notFound();
   }
 
-  return <BookDetails book={book} />;
+  const listings = await getActiveListingsByBookId(book.id);
+
+  return (
+    <>
+      <BookDetails book={book} />
+
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <BookListings listings={listings} />
+      </div>
+    </>
+  );
 }

@@ -2,8 +2,10 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GoogleBookDetails } from "@/lib/api/google-books";
+import type { Listing } from "@/types/listing";
 import BookPage, { generateMetadata } from "./page";
 import { getGoogleBookById } from "@/lib/api/google-books";
+import { getActiveListingsByBookId } from "@/features/listings/services";
 
 const { notFoundMock } = vi.hoisted(() => ({
   notFoundMock: vi.fn(() => {
@@ -19,9 +21,28 @@ vi.mock("@/lib/api/google-books", () => ({
   getGoogleBookById: vi.fn(),
 }));
 
+vi.mock("@/features/listings/services", () => ({
+  getActiveListingsByBookId: vi.fn(),
+}));
+
 vi.mock("@/features/books/components/BookDetails", () => ({
   BookDetails: ({ book }: { book: GoogleBookDetails }) => (
     <article>Details for {book.title}</article>
+  ),
+}));
+
+vi.mock("@/features/listings/components/BookListings", () => ({
+  BookListings: ({ listings }: { listings: Listing[] }) => (
+    <section>
+      Available listings
+      {listings.length === 0 ? (
+        <p>No active listings</p>
+      ) : (
+        listings.map((listing) => (
+          <article key={listing.id}>{listing.title}</article>
+        ))
+      )}
+    </section>
   ),
 }));
 
@@ -33,20 +54,49 @@ const mockBook: GoogleBookDetails = {
   thumbnail: "https://example.com/gatsby.jpg",
 };
 
+const mockListing: Listing = {
+  id: "listing-123",
+  googleBookId: "book-123",
+  sellerId: "seller-123",
+  title: "The Great Gatsby",
+  authors: ["F. Scott Fitzgerald"],
+  coverImage: null,
+  price: 24.99,
+  currency: "USD",
+  condition: "like-new",
+  quantity: 1,
+  description: "A well-preserved copy.",
+  status: "active",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
 describe("BookPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getActiveListingsByBookId).mockResolvedValue([]);
   });
 
-  it("renders book details when the book exists", async () => {
+  it("renders book details and available listings", async () => {
     vi.mocked(getGoogleBookById).mockResolvedValue(mockBook);
+    vi.mocked(getActiveListingsByBookId).mockResolvedValue([mockListing]);
 
     render(await BookPage({ params: Promise.resolve({ id: "book-123" }) }));
 
     expect(
       screen.getByText("Details for The Great Gatsby"),
     ).toBeInTheDocument();
-    expect(getGoogleBookById).toHaveBeenCalledWith("book-123");
+    expect(screen.getByText("Available listings")).toBeInTheDocument();
+    expect(screen.getByText("The Great Gatsby")).toBeInTheDocument();
+  });
+
+  it("calls getActiveListingsByBookId with the correct book ID", async () => {
+    vi.mocked(getGoogleBookById).mockResolvedValue(mockBook);
+
+    await BookPage({ params: Promise.resolve({ id: "book-123" }) });
+
+    expect(getActiveListingsByBookId).toHaveBeenCalledOnce();
+    expect(getActiveListingsByBookId).toHaveBeenCalledWith("book-123");
   });
 
   it("calls notFound for a blank ID", async () => {
@@ -66,6 +116,20 @@ describe("BookPage", () => {
     ).rejects.toThrow("NEXT_NOT_FOUND");
 
     expect(notFoundMock).toHaveBeenCalledOnce();
+    expect(getActiveListingsByBookId).not.toHaveBeenCalled();
+  });
+
+  it("renders correctly when the book has no active listings", async () => {
+    vi.mocked(getGoogleBookById).mockResolvedValue(mockBook);
+    vi.mocked(getActiveListingsByBookId).mockResolvedValue([]);
+
+    render(await BookPage({ params: Promise.resolve({ id: "book-123" }) }));
+
+    expect(
+      screen.getByText("Details for The Great Gatsby"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Available listings")).toBeInTheDocument();
+    expect(screen.getByText("No active listings")).toBeInTheDocument();
   });
 });
 
