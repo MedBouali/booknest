@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createListing,
   deleteListing,
+  getActiveListingsByBookId,
   getFilteredListings,
   getListingById,
   getListingsBySeller,
@@ -201,6 +202,64 @@ describe("Listing service", () => {
       requestBody.structuredQuery.orderBy[0].direction,
     ).toBe("DESCENDING");
   });
+
+  it("retrieves active listings for a specific Google Books ID", async () => {
+    vi.mocked(firestoreRequest).mockResolvedValue([{ document: mockDocument }]);
+
+    const result = await getActiveListingsByBookId("book-123");
+
+    expect(result).toEqual([mockListing]);
+    expect(firestoreRequest).toHaveBeenCalledWith(
+      ":runQuery",
+      undefined,
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    const requestBody = JSON.parse(
+      vi.mocked(firestoreRequest).mock.calls[0][2]?.body as string,
+    );
+
+    const filters =
+      requestBody.structuredQuery.where.compositeFilter.filters;
+
+    expect(
+      filters.map(
+        (filter: { fieldFilter: { field: { fieldPath: string } } }) =>
+          filter.fieldFilter.field.fieldPath,
+      ),
+    ).toEqual(["googleBookId", "status"]);
+
+    expect(filters[0].fieldFilter.value).toEqual({
+      stringValue: "book-123",
+    });
+    expect(filters[1].fieldFilter.value).toEqual({
+      stringValue: "active",
+    });
+    expect(requestBody.structuredQuery.limit).toBe(20);
+  });
+
+  it("caps book listing queries at 50 results", async () => {
+    vi.mocked(firestoreRequest).mockResolvedValue([]);
+
+    await getActiveListingsByBookId("book-123", 100);
+
+    const requestBody = JSON.parse(
+      vi.mocked(firestoreRequest).mock.calls[0][2]?.body as string,
+    );
+
+    expect(requestBody.structuredQuery.limit).toBe(50);
+  });
+
+  it.each(["", "   ", "a".repeat(257)])(
+    "rejects an invalid Google Books ID: %s",
+    async (googleBookId) => {
+      await expect(
+        getActiveListingsByBookId(googleBookId),
+      ).rejects.toThrow("A valid Google Books ID is required.");
+
+      expect(firestoreRequest).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(filteredListingSortCases)(
     "queries filtered listings using the $sort ordering",

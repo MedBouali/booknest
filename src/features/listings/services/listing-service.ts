@@ -409,6 +409,68 @@ export async function getRecentListings(
     .map((result) => mapListing(result.document));
 }
 
+export async function getActiveListingsByBookId(
+  googleBookId: string,
+  limit = 20,
+): Promise<Listing[]> {
+  if (
+    typeof googleBookId !== "string" ||
+    !googleBookId.trim() ||
+    googleBookId.length > 256
+  ) {
+    throw new Error("A valid Google Books ID is required.");
+  }
+
+  const safeLimit = Number.isFinite(limit)
+    ? Math.min(Math.max(Math.trunc(limit), 1), 50)
+    : 20;
+
+  const results = await firestoreRequest<FirestoreQueryResult[]>(
+    ":runQuery",
+    undefined,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "listings" }],
+          where: {
+            compositeFilter: {
+              op: "AND",
+              filters: [
+                {
+                  fieldFilter: {
+                    field: { fieldPath: "googleBookId" },
+                    op: "EQUAL",
+                    value: encodeValue(googleBookId),
+                  },
+                },
+                {
+                  fieldFilter: {
+                    field: { fieldPath: "status" },
+                    op: "EQUAL",
+                    value: encodeValue("active"),
+                  },
+                },
+              ],
+            },
+          },
+          limit: safeLimit,
+        },
+      }),
+    },
+  );
+
+  return (results ?? [])
+    .filter(
+      (
+        result,
+      ): result is FirestoreQueryResult & {
+        document: FirestoreDocument;
+      } => Boolean(result.document),
+    )
+    .map((result) => mapListing(result.document));
+}
+
 export async function getFilteredListings(
   filters: ExploreFilters,
   limit = 20,

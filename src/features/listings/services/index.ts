@@ -1,6 +1,7 @@
 export {
   createListing,
   deleteListing,
+  getActiveListingsByBookId,
   getListingById,
   getListingsBySeller,
   getRecentListings,
