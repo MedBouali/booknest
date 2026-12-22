@@ -1,34 +1,9 @@
 import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
-import { SiInstagram, SiFacebook, SiX } from "@icons-pack/react-simple-icons";
 
-const footerGroups = [
-  {
-    title: "Discover",
-    links: [
-      { label: "Explore books", href: "/explore" },
-      { label: "Categories", href: "/categories" },
-      { label: "Wishlist", href: "/wishlist" },
-    ],
-  },
-  {
-    title: "Your account",
-    links: [
-      { label: "My account", href: "/account" },
-      { label: "My orders", href: "/account/orders" },
-      { label: "Sign in", href: "/login" },
-      { label: "Create account", href: "/register" },
-    ],
-  },
-  {
-    title: "Sell on BookNest",
-    links: [
-      { label: "Start selling", href: "/account/listings/new" },
-      { label: "My listings", href: "/account/listings" },
-    ],
-  },
-];
+import { FooterNavigation } from "./footer-navigation";
+import { FooterBottom } from "./footer-bottom";
 
 async function getCurrentYear() {
   "use cache";
@@ -58,45 +33,10 @@ export async function Footer() {
           </p>
         </div>
 
-        {footerGroups.map((group) => (
-          <nav key={group.title} aria-label={group.title}>
-            <h2 className="mb-4 text-sm font-semibold text-foreground">
-              {group.title}
-            </h2>
-
-            <ul className="space-y-3">
-              {group.links.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-muted transition-colors hover:text-primary"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ))}
+        <FooterNavigation />
       </div>
 
-      <div className="border-t border-border">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-sm text-muted sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <p>© {currentYear} BookNest. All rights reserved.</p>
-
-          <div className="flex items-center gap-4">
-            <span>Made for book lovers</span>
-            <div className="flex items-center gap-3">
-              <span aria-label="Social media links" className="sr-only">
-                Social media
-              </span>
-              <SiInstagram className="size-4" aria-hidden="true" />
-              <SiFacebook className="size-4" aria-hidden="true" />
-              <SiX className="size-4" aria-hidden="true" />
-            </div>
-          </div>
-        </div>
-      </div>
+      <FooterBottom currentYear={currentYear} />
     </footer>
   );
 }

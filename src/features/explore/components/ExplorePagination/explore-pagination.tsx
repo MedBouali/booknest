@@ -2,61 +2,13 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
+import { getExplorePageUrl, getPaginationItems } from "./utils";
 
 interface ExplorePaginationProps {
   currentPage: number;
   totalItems: number;
   pageSize: number;
   query: string;
-}
-
-type PaginationItem = number | "ellipsis";
-
-function getPaginationItems(
-  totalPages: number,
-  currentPage: number,
-  siblingCount: number,
-): PaginationItem[] {
-  if (totalPages <= siblingCount * 2 + 5) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const firstSibling = Math.max(currentPage - siblingCount, 1);
-  const lastSibling = Math.min(currentPage + siblingCount, totalPages);
-  const showLeftEllipsis = firstSibling > 2;
-  const showRightEllipsis = lastSibling < totalPages - 1;
-
-  if (!showLeftEllipsis && showRightEllipsis) {
-    const lastVisiblePage = Math.min(totalPages, siblingCount * 2 + 3);
-    return [
-      ...Array.from({ length: lastVisiblePage }, (_, index) => index + 1),
-      "ellipsis",
-      totalPages,
-    ];
-  }
-
-  if (showLeftEllipsis && !showRightEllipsis) {
-    const firstVisiblePage = Math.max(1, totalPages - (siblingCount * 2 + 2));
-    return [
-      1,
-      "ellipsis",
-      ...Array.from(
-        { length: totalPages - firstVisiblePage + 1 },
-        (_, index) => firstVisiblePage + index,
-      ),
-    ];
-  }
-
-  return [
-    1,
-    "ellipsis",
-    ...Array.from(
-      { length: lastSibling - firstSibling + 1 },
-      (_, index) => firstSibling + index,
-    ),
-    "ellipsis",
-    totalPages,
-  ];
 }
 
 export function ExplorePagination({
@@ -77,16 +29,6 @@ export function ExplorePagination({
     { siblingCount: 2, className: "hidden lg:flex" },
   ];
 
-  function getPageUrl(page: number) {
-    const params = new URLSearchParams({ q: query });
-
-    if (page > 1) {
-      params.set("page", String(page));
-    }
-
-    return `/explore?${params.toString()}`;
-  }
-
   return (
     <nav
       aria-label="Search results pagination"
@@ -94,7 +36,7 @@ export function ExplorePagination({
     >
       {currentPage > 1 ? (
         <Link
-          href={getPageUrl(previousPage)}
+          href={getExplorePageUrl(query, previousPage)}
           aria-label="Previous page"
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
@@ -142,7 +84,7 @@ export function ExplorePagination({
                 ) : (
                   <Link
                     key={item}
-                    href={getPageUrl(item)}
+                    href={getExplorePageUrl(query, item)}
                     aria-current={item === currentPage ? "page" : undefined}
                     className={cn(
                       buttonVariants({
@@ -162,7 +104,7 @@ export function ExplorePagination({
 
       {currentPage < totalPages ? (
         <Link
-          href={getPageUrl(nextPage)}
+          href={getExplorePageUrl(query, nextPage)}
           aria-label="Next page"
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),

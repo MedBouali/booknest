@@ -100,4 +100,33 @@ describe("ExplorePagination", () => {
         .map((link) => link.textContent),
     ).toEqual(["1", "8", "9", "10", "11", "12", "20"]);
   });
+
+  it.each([
+    {
+      currentPage: 1,
+      expectedPages: ["1", "2", "3", "4", "5", "6", "7", "20"],
+    },
+    {
+      currentPage: 20,
+      expectedPages: ["1", "14", "15", "16", "17", "18", "19", "20"],
+    },
+  ])(
+    "shows the correct page range at page $currentPage",
+    ({ currentPage, expectedPages }) => {
+      render(
+        <ExplorePagination
+          currentPage={currentPage}
+          totalItems={200}
+          pageSize={10}
+          query="Dune"
+        />,
+      );
+
+      expect(
+        getPaginationGroup("lg:flex")
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(expectedPages);
+    },
+  );
 });
