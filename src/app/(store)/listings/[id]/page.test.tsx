@@ -1,8 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ListingDetailsPage from "./page";
 
+import { CartProvider } from "@/features/cart/hooks/cart-provider";
+import { readCart } from "@/features/cart/services/cart-service";
 import { getListingById } from "@/features/listings/services/listing-service";
 import { getPublicSellerProfile } from "@/features/seller/services/seller-profile-service";
 
@@ -34,6 +37,7 @@ const mockListing = {
 describe("ListingDetailsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
 
     vi.mocked(getListingById).mockResolvedValue(mockListing);
     vi.mocked(getPublicSellerProfile).mockResolvedValue({
@@ -48,7 +52,7 @@ describe("ListingDetailsPage", () => {
       params: Promise.resolve({ id: "listing-123" }),
     });
 
-    render(page);
+    render(page, { wrapper: CartProvider });
 
     expect(
       screen.getByRole("heading", { name: "The Great Gatsby" }),
@@ -73,10 +77,36 @@ describe("ListingDetailsPage", () => {
       params: Promise.resolve({ id: "listing-123" }),
     });
 
-    render(page);
+    render(page, { wrapper: CartProvider });
 
     expect(
       screen.getAllByText("BookNest seller").length,
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("adds the listing and seller details to the persisted cart", async () => {
+    const user = userEvent.setup();
+    const page = await ListingDetailsPage({
+      params: Promise.resolve({ id: "listing-123" }),
+    });
+
+    render(page, { wrapper: CartProvider });
+
+    const addButton = await screen.findByRole("button", {
+      name: "Add The Great Gatsby to cart",
+    });
+    await waitFor(() => expect(addButton).toBeEnabled());
+    await user.click(addButton);
+    await waitFor(() => expect(readCart()).toHaveLength(1));
+
+    expect(readCart()[0]).toMatchObject({
+      listingId: "listing-123",
+      title: "The Great Gatsby",
+      cover: "https://example.com/gatsby.jpg",
+      price: 12.5,
+      seller: "Alex Morgan",
+      quantity: 1,
+      availableQuantity: 3,
+    });
   });
 });

@@ -3,9 +3,15 @@ import { render, screen } from "@testing-library/react";
 
 import { Header } from "./header";
 
+import { CartProvider } from "@/features/cart/hooks/cart-provider";
+
+function renderHeader() {
+  return render(<Header />, { wrapper: CartProvider });
+}
+
 describe("Header", () => {
   it("renders the BookNest logo", () => {
-    render(<Header />);
+    renderHeader();
 
     expect(screen.getByRole("link", { name: "BookNest home" })).toHaveAttribute(
       "href",
@@ -14,7 +20,7 @@ describe("Header", () => {
   });
 
   it("renders the main navigation", () => {
-    render(<Header />);
+    renderHeader();
 
     expect(
       screen.getAllByRole("link", { name: "Explore" }).length,
@@ -30,7 +36,7 @@ describe("Header", () => {
   });
 
   it("renders the search bar", () => {
-    render(<Header />);
+    renderHeader();
 
     expect(
       screen.getByRole("searchbox", { name: "Search books" }),
@@ -38,7 +44,7 @@ describe("Header", () => {
   });
 
   it("renders the wishlist link", () => {
-    render(<Header />);
+    renderHeader();
 
     expect(screen.getByRole("link", { name: "Wishlist" })).toHaveAttribute(
       "href",
@@ -47,16 +53,15 @@ describe("Header", () => {
   });
 
   it("renders the shopping cart link", () => {
-    render(<Header />);
+    renderHeader();
 
-    expect(screen.getByRole("link", { name: "Shopping cart" })).toHaveAttribute(
-      "href",
-      "/cart",
-    );
+    expect(
+      screen.getByRole("link", { name: "Shopping cart" }),
+    ).toHaveAttribute("href", "/cart");
   });
 
   it("renders the sign-in link", () => {
-    render(<Header />);
+    renderHeader();
 
     expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute(
       "href",
@@ -65,7 +70,7 @@ describe("Header", () => {
   });
 
   it("renders desktop navigation", () => {
-    render(<Header />);
+    renderHeader();
 
     expect(
       screen.getByRole("navigation", { name: "Main navigation" }),

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { BookOpen, Heart, ShoppingCart, UserRound } from "lucide-react";
+import { BookOpen, Heart, UserRound } from "lucide-react";
 
 import { SearchBar } from "@/components/layout/SearchBar";
+import { CartHeaderLink } from "@/features/cart/components";
 
 const navigationLinks = [
   { label: "Home", href: "/" },
@@ -53,13 +54,7 @@ export function Header() {
               <Heart className="size-5" aria-hidden="true" />
             </Link>
 
-            <Link
-              href="/cart"
-              aria-label="Shopping cart"
-              className="flex size-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-background hover:text-primary"
-            >
-              <ShoppingCart className="size-5" aria-hidden="true" />
-            </Link>
+            <CartHeaderLink />
 
             <Link
               href="/login"

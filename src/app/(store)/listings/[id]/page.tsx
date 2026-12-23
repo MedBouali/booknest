@@ -57,7 +57,10 @@ export default async function ListingDetailsPage({
         <ListingCover listing={listing} />
 
         <section className="min-w-0">
-          <ListingInformation listing={listing} />
+          <ListingInformation
+            listing={listing}
+            sellerName={sellerProfile?.displayName?.trim() || "BookNest seller"}
+          />
           <SellerCard profile={sellerProfile} />
         </section>
       </div>

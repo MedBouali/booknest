@@ -1,9 +1,11 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AddToCartButton } from "@/features/cart/components";
 import type { Listing, ListingCondition } from "@/types/listing";
 
 interface ListingInformationProps {
   listing: Listing;
+  sellerName: string;
 }
 
 const conditionLabels: Record<ListingCondition, string> = {
@@ -20,7 +22,10 @@ function formatPrice(price: number, currency: string) {
   }).format(price);
 }
 
-export function ListingInformation({ listing }: ListingInformationProps) {
+export function ListingInformation({
+  listing,
+  sellerName,
+}: ListingInformationProps) {
   return (
     <section className="min-w-0">
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -46,6 +51,18 @@ export function ListingInformation({ listing }: ListingInformationProps) {
       </p>
 
       <p className="mt-1 text-sm text-muted">Price per copy</p>
+
+      <AddToCartButton
+        listing={{
+          listingId: listing.id,
+          title: listing.title,
+          cover: listing.coverImage,
+          price: listing.price,
+          currency: listing.currency,
+          seller: sellerName,
+          availableQuantity: listing.quantity,
+        }}
+      />
 
       <Card className="mt-8">
         <CardHeader>
