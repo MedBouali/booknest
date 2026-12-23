@@ -5,10 +5,10 @@ import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface BookErrorProps {
-  reset: () => void;
+  retry: () => void;
 }
 
-export default function BookError({ reset }: BookErrorProps) {
+export default function BookError({ retry }: BookErrorProps) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center px-4 text-center">
       <AlertCircle className="size-12 text-danger" />
@@ -21,7 +21,7 @@ export default function BookError({ reset }: BookErrorProps) {
         Something went wrong while retrieving this book. Please try again.
       </p>
 
-      <Button onClick={reset} className="mt-6">
+      <Button onClick={retry} className="mt-6">
         <RefreshCw className="mr-2 size-4" />
         Try again
       </Button>
